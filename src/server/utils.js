@@ -78,12 +78,12 @@ function loadModelsConfig() {
     try {
         if (process.env.MULTIAI_MODELS_PATH && fs.existsSync(process.env.MULTIAI_MODELS_PATH)) {
             const fileContent = fs.readFileSync(process.env.MULTIAI_MODELS_PATH, "utf8");
-            return YAML.parse(fileContent) || { providers: {} };
+            return parseModelsYaml(fileContent) || { providers: {} };
         }
         const userDir = getUserStorageDir();
         const userYamlPath = path.join(userDir, "models.yaml");
         const repoYamlPath = path.join(__dirname, "../..", "models.yaml");
-        
+
         // Auto-install to ~/.MultiAI/models.yaml if not present
         if (!fs.existsSync(userYamlPath) && fs.existsSync(repoYamlPath)) {
             try {
@@ -91,16 +91,34 @@ function loadModelsConfig() {
                 fs.copyFileSync(repoYamlPath, userYamlPath);
             } catch (_) {}
         }
-        
+
         const yamlPath = fs.existsSync(userYamlPath) ? userYamlPath : repoYamlPath;
         if (fs.existsSync(yamlPath)) {
             const fileContent = fs.readFileSync(yamlPath, "utf8");
-            return YAML.parse(fileContent) || { providers: {} };
+            return parseModelsYaml(fileContent) || { providers: {} };
         }
     } catch (e) {
         console.error("[MODELS] Error loading models.yaml:", e.message);
     }
     return { providers: {} };
+}
+
+/**
+ * Parses models.yaml with tab-to-space normalization to avoid the most common
+ * YAML sensitivity issue (tabs are forbidden for indentation in YAML).
+ * Falls back gracefully with a clear error if parsing still fails.
+ */
+function parseModelsYaml(content) {
+    // Normalize tabs to 2 spaces — the most common cause of YAML parse failures
+    // (YAML forbids tabs for indentation)
+    const normalized = content.replace(/\t/g, "  ");
+    try {
+        return YAML.parse(normalized);
+    } catch (e) {
+        console.error("[MODELS] YAML parse error:", e.message);
+        console.error("[MODELS] Tip: YAML forbids tabs for indentation. Use spaces instead.");
+        return null;
+    }
 }
 
 function getModelDefaultContext(modelId, providerType) {
