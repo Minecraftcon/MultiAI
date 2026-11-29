@@ -16,6 +16,7 @@ import { initBottomSheet } from "./components/bottom-sheet.js";
 import { initErrorRecovery } from "./components/error-recovery.js";
 import { initModelPicker } from "./components/model-picker.js";
 import { initSettingsView, applyTheme, applyUIStyle } from "./components/settings-view.js";
+import { initSettingsSelects } from "./components/settings-select.js";
 import { initPlanDock } from "./components/chat-plan-dock.js";
 import { initSkillsMenu } from "./components/skills-menu.js";
 
@@ -102,6 +103,7 @@ async function bootstrap() {
     initUiScale();
     initAuroraTheme();
     initSettingsView();
+    initSettingsSelects();
     initComposer();
     initGestures();
     initSidePanel();
