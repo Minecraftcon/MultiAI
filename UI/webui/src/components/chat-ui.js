@@ -1513,11 +1513,28 @@ export function initChatDelegation() {
             e.stopPropagation();
             const collapsible = thoughtExpandBtn.closest(".thought-collapsible");
             if (collapsible) {
+                const body = collapsible.querySelector(".thought-collapsed-body");
                 const isExpanded = collapsible.classList.toggle("is-expanded");
                 thoughtExpandBtn.setAttribute("aria-expanded", isExpanded ? "true" : "false");
                 thoughtExpandBtn.innerHTML = isExpanded
                     ? `<span class="thought-expand-icon" aria-hidden="true">▴</span> collapse`
                     : `<span class="thought-expand-icon" aria-hidden="true">…</span> expand`;
+                if (body) {
+                    if (isExpanded) {
+                        // Measure natural height, then animate max-height from 160px up to it
+                        const targetHeight = body.scrollHeight;
+                        body.style.maxHeight = "160px";
+                        body.offsetHeight; // force reflow to lock the start value
+                        body.style.maxHeight = targetHeight + "px";
+                        // Release the cap after the transition so streamed/growing content isn't clipped
+                        setTimeout(() => { body.style.maxHeight = ""; }, 300);
+                    } else {
+                        // Animate down to 160px
+                        body.style.maxHeight = body.scrollHeight + "px";
+                        body.offsetHeight; // force reflow
+                        body.style.maxHeight = "160px";
+                    }
+                }
                 saveCurrentChatState();
             }
             return;

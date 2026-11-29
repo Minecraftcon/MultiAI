@@ -793,7 +793,7 @@
 }
 
 .thought-collapsible.is-expanded .thought-collapsed-body {
-    max-height: none !important;
+    max-height: none;
     overflow: visible !important;
     -webkit-mask-image: none !important;
     mask-image: none !important;
