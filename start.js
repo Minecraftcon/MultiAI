@@ -23,28 +23,34 @@ const https = require("https");
 const readline = require("readline");
 const { spawn, execSync, spawnSync } = require("child_process");
 
-// ANSI Color Codes — plain text with one dim tone for secondary detail, red for errors.
-// NO_COLOR and non-interactive output keep piped logs free of escape codes.
+// Plain text output: no colour except errors (honours NO_COLOR and dumb/piped terminals).
 const isTTY = Boolean(process.stdout.isTTY);
 const useColor = isTTY && !process.env.NO_COLOR && process.env.TERM !== "dumb";
-const DIM = useColor ? "\x1b[2m" : "";
 const RED = useColor ? "\x1b[31m" : "";
 const RESET = useColor ? "\x1b[0m" : "";
 
 function logInfo(msg) {
-    console.log(`[MultiAI] ${msg}`);
+    console.log(msg);
 }
 
 function logSuccess(msg) {
-    console.log(`[MultiAI] ${msg}`);
+    console.log(msg);
 }
 
 function logWarn(msg) {
-    console.log(`[MultiAI] warning: ${msg}`);
+    console.log(`warning: ${msg}`);
 }
 
 function logError(msg) {
-    console.error(`${RED}[MultiAI] error: ${msg}${RESET}`);
+    console.error(`${RED}error: ${msg}${RESET}`);
+}
+
+// Aligned "key  value" rows for the few facts worth printing at startup.
+function printRows(rows) {
+    const width = rows.reduce((w, [key]) => Math.max(w, key.length), 0);
+    for (const [key, value] of rows) {
+        console.log(`  ${key.padEnd(width)}  ${value}`);
+    }
 }
 
 function formatBytes(bytes) {
@@ -194,7 +200,7 @@ function resolveModelsPath(rootDir) {
     return userModels;
 }
 
-function ensureUserConfiguration(rootDir, { verbose = false } = {}) {
+function ensureUserConfiguration(rootDir) {
     const userDir = getUserStorageDir();
     const userConfig = path.join(userDir, "config.ini");
     if (!fs.existsSync(userConfig) || fs.statSync(userConfig).size === 0) {
@@ -214,8 +220,6 @@ function ensureUserConfiguration(rootDir, { verbose = false } = {}) {
                 }
             }
         }
-    } else {
-        if (verbose) logInfo(`config ${userConfig}`);
     }
 
     const userModels = path.join(userDir, "models.yaml");
@@ -229,8 +233,6 @@ function ensureUserConfiguration(rootDir, { verbose = false } = {}) {
                 logWarn(`Failed to copy models.yaml: ${e.message}`);
             }
         }
-    } else {
-        if (verbose) logInfo(`models ${userModels}`);
     }
 }
 
@@ -256,7 +258,7 @@ function getPlatformDaemonInfo() {
 }
 
 function checkSetup(rootDir, { verbose = false } = {}) {
-    if (verbose) console.log("\nMultiAI pre-flight\n");
+    const rows = [];
 
     // 1. Check Node.js
     const nodeVer = process.version;
@@ -266,13 +268,13 @@ function checkSetup(rootDir, { verbose = false } = {}) {
         logError(`Node.js 18+ is required. Detected Node.js ${nodeVer}.`);
         process.exit(1);
     }
-    if (verbose) logInfo(`node ${nodeVer}`);
+    rows.push(["node", nodeVer]);
 
     // 2. Check npm
     const npmBin = findExecutable("npm") || "npm";
     try {
         const npmVer = execSync(`${npmBin} -v`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-        if (verbose) logInfo(`npm v${npmVer}`);
+        rows.push(["npm", `v${npmVer}`]);
     } catch (_) {
         logWarn("npm executable could not be directly probed, proceeding with system Node runtime.");
     }
@@ -297,7 +299,7 @@ function checkSetup(rootDir, { verbose = false } = {}) {
         }
         logSuccess("Node dependencies installed successfully.");
     } else {
-        if (verbose) logInfo("dependencies ok");
+        rows.push(["dependencies", "ok"]);
     }
 
     // 4. Verify Task Daemon Engine (Pure Node default, Go optional)
@@ -305,15 +307,21 @@ function checkSetup(rootDir, { verbose = false } = {}) {
     const daemonBin = path.join(rootDir, "daemon", "bin", binName);
     const legacyBin = path.join(rootDir, "bin", binName);
     if (fs.existsSync(daemonBin) || fs.existsSync(legacyBin)) {
-        if (verbose) logInfo(`task daemon go (${binName})`);
+        rows.push(["task daemon", `go (${binName})`]);
     } else {
-        if (verbose) logInfo("task daemon node");
+        rows.push(["task daemon", "node"]);
     }
 
     // 5. Ensure ~/.MultiAI configuration
-    ensureUserConfiguration(rootDir, { verbose });
+    ensureUserConfiguration(rootDir);
+    rows.push(["config", resolveConfigIniPath(rootDir)]);
+    rows.push(["models", resolveModelsPath(rootDir)]);
 
-    if (verbose) console.log("\npre-flight passed\n");
+    if (verbose) {
+        console.log("\npre-flight");
+        printRows(rows);
+        console.log("\npre-flight ok\n");
+    }
 }
 
 function resolveEditor() {
@@ -341,7 +349,7 @@ function openFileInEditor(filePath, label = "configuration", exitOnDone = true) 
 }
 
 function parseConfigINI(iniPath) {
-    const result = { port: 8080, host: "0.0.0.0", taskDaemon: "node" };
+    const result = { port: 8080, host: "0.0.0.0", taskDaemon: "node", model: null };
     if (!fs.existsSync(iniPath)) return result;
     try {
         const content = fs.readFileSync(iniPath, "utf8");
@@ -366,6 +374,7 @@ function parseConfigINI(iniPath) {
                 if (currentSection === "General") {
                     if (key === "Port" && !isNaN(parseInt(val, 10))) result.port = parseInt(val, 10);
                     if (key === "Host" && val) result.host = val;
+                    if (key === "DefaultStartupLLM" && val) result.model = val;
                     if (key === "TaskDaemon" || key === "TaskServer") result.taskDaemon = val.toLowerCase();
                 } else if (currentSection === "Agent") {
                     if (key === "TaskDaemon" || key === "TaskServer") result.taskDaemon = val.toLowerCase();
@@ -391,7 +400,7 @@ class ProcessSupervisor {
 
     spawn(name, cmd, args, options = {}) {
         // The supervised server tags its own lines, so it needs no extra [Server] prefix
-        const prefix = options.prefix === false ? "" : `${DIM}[${name}]${RESET} `;
+        const prefix = options.prefix === false ? "" : `[${name}] `;
         this.serviceConfigs[name] = { cmd, args, options };
 
         const child = spawn(cmd, args, {
@@ -479,7 +488,7 @@ class ProcessSupervisor {
         if (this.isShuttingDown) return;
         this.isShuttingDown = true;
 
-        console.log("\n[MultiAI] stopping...");
+        console.log("\nstopping");
 
         for (const { proc } of this.processes) {
             if (proc.exitCode === null) {
@@ -508,7 +517,6 @@ class ProcessSupervisor {
             try { fs.unlinkSync(sockPath); } catch (_) {}
         }
 
-        console.log("[MultiAI] stopped\n");
     }
 }
 
@@ -616,7 +624,6 @@ function runConsole(supervisor, rootDir, workspaceDir, port, host) {
         const arg = parts.slice(1).join(" ").trim();
 
         if (["stop", "exit", "quit", "q", "shutdown"].includes(command)) {
-            logInfo("Shutting down MultiAI server...");
             rl.close();
             supervisor.stopAll();
             process.exit(0);
@@ -781,21 +788,30 @@ async function main() {
     }
 
     const url = `http://${displayHost}:${port}`;
+    const ipcType = ipcMode || (process.platform === "win32" ? "tcp" : "socket");
+    const daemonDesc = `${taskDaemon === "go" ? "go" : "node"} (${ipcType === "tcp" ? "tcp" : "ipc socket"})`;
+
+    if (ready) await new Promise(r => setTimeout(r, 400));
+
+    console.log("\nMultiAI");
+    printRows([
+        ["config", iniPath],
+        ["models", nodeEnv.MULTIAI_MODELS_PATH],
+        ...(cfgDefaults.model ? [["model", cfgDefaults.model]] : []),
+        ["workspace", workspaceDir],
+        ["daemon", daemonDesc],
+        ...(ready ? [["listening", url]] : [])
+    ]);
+    console.log("");
 
     if (ready) {
-        await new Promise(r => setTimeout(r, 400));
-        console.log(`\nMultiAI ready  ${url}`);
-        console.log(`  workspace  ${workspaceDir}`);
-        console.log(`  commands   help · stop · restart · pull · status`);
-        console.log(`  ${DIM}Ctrl+C or 'stop' to shut down.${RESET}\n`);
-
         if (!noBrowser) {
             try {
                 openInBrowser(url);
             } catch (_) {}
         }
     } else {
-        logWarn("Server startup is taking longer than expected. Check logs above.");
+        logError("server did not start; see the log above");
     }
 
     // 5. Start interactive console

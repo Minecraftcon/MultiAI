@@ -61,16 +61,16 @@ function initConsole({ port = 8080, host = "localhost" } = {}) {
     }
 
     function doPull() {
-        console.log("[MultiAI] Fetching latest changes from git...");
+        console.log("fetching latest changes from git...");
         try {
             const out = execSync("git pull", { cwd: repoRoot, encoding: "utf8" }).trim();
             console.log(out);
             if (!out.includes("Already up to date.")) {
-                console.log("[MultiAI] Updates pulled successfully. Exiting for restart...");
+                console.log("updates pulled, restarting...");
                 cleanupAndExit(0);
             }
         } catch (err) {
-            console.error(`[MultiAI ERROR] Git pull failed: ${err.message}`);
+            console.error(`error: git pull failed: ${err.message}`);
         }
     }
 
@@ -89,7 +89,7 @@ function initConsole({ port = 8080, host = "localhost" } = {}) {
             case "exit":
             case "quit":
             case "q":
-                console.log("[MultiAI] Stopping server...");
+                console.log("stopping");
                 rl.close();
                 cleanupAndExit(0);
                 break;
@@ -97,7 +97,7 @@ function initConsole({ port = 8080, host = "localhost" } = {}) {
             case "restart":
             case "reload":
             case "r":
-                console.log("[MultiAI] Restarting server...");
+                console.log("restarting");
                 rl.close();
                 cleanupAndExit(0);
                 break;
@@ -135,7 +135,7 @@ function initConsole({ port = 8080, host = "localhost" } = {}) {
         }
     });
 
-    console.log(`\nServer Console ready. Type 'help' for commands (stop, restart, pull, status).\n`);
+    console.log("");
     rl.prompt();
 }
 

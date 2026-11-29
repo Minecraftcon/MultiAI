@@ -70,13 +70,13 @@ class McpManager {
         const config = this.loadConfig();
         const serverIds = Object.keys(config);
         if (serverIds.length > 0) {
-            console.log(`[MCP] starting ${serverIds.length} server(s)`);
+            console.log(`mcp: starting ${serverIds.length} server${serverIds.length === 1 ? "" : "s"}`);
         }
 
         for (const [id, srvConfig] of Object.entries(config)) {
             if (srvConfig.enabled !== false) {
                 await this.startServer(id, srvConfig).catch(err => {
-                    console.warn(`[MCP] Failed to start server '${id}':`, err.message);
+                    console.warn(`warning: mcp server '${id}' failed to start:`, err.message);
                 });
             } else {
                 this.servers.set(id, {
@@ -137,7 +137,7 @@ class McpManager {
 
             // Discover tools
             await this.refreshServerTools(id);
-            console.log(`[MCP] Server '${id}' connected successfully with ${serverEntry.tools.length} tool(s).`);
+                                console.log(`mcp: ${id} connected (${serverEntry.tools.length} tools)`);
             return serverEntry;
         } catch (err) {
             serverEntry.status = "error";
@@ -199,7 +199,7 @@ class McpManager {
 
             return serverEntry.tools;
         } catch (err) {
-            console.warn(`[MCP] Failed to list tools for server '${id}':`, err.message);
+            console.warn(`warning: mcp server '${id}' tool listing failed:`, err.message);
             return [];
         }
     }

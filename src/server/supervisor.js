@@ -170,7 +170,7 @@ function restartTaskServer() {
     }
 
     if (taskProcess && !taskProcess.killed) {
-        console.log(`[PROCESS] Terminating running task daemon (PID: ${taskProcess.pid}) for restart...`);
+        console.log(`stopping task daemon (PID ${taskProcess.pid})`);
         taskProcess.removeAllListeners("close");
         killProcessTree(taskProcess, "SIGTERM");
         taskProcess = null;
@@ -234,8 +234,8 @@ function startTaskServer() {
 
     if (engine === "go") {
         if (!fs.existsSync(goBinaryPath)) {
-            console.warn(`[TASK DAEMON WARNING] Go daemon binary not found at ${goBinaryPath}.`);
-            console.warn(`[TASK DAEMON WARNING] Run 'npm run build:daemon' to compile it. Falling back to Node.js task daemon.`);
+            console.warn(`warning: Go task daemon binary not found at ${goBinaryPath}`);
+            console.warn("warning: run 'npm run build:daemon' to build it; falling back to the Node.js task daemon");
             engine = "node";
         }
     }
@@ -329,7 +329,7 @@ function startTaskServer() {
                 SHIELD_MOUNTS: shieldMounts
             });
 
-            console.log(`[SANDBOX EXEC] ${fullCmd}`);
+            console.log(`sandbox: ${fullCmd}`);
 
             taskProcess = spawn("/bin/sh", ["-c", fullCmd], {
                 cwd: process.cwd(),
@@ -339,13 +339,16 @@ function startTaskServer() {
             });
         }
     } catch (err) {
-        console.error(`[PROCESS ERROR] Failed to spawn task daemon: ${err.message}`);
+        console.error(`error: failed to spawn task daemon: ${err.message}`);
         isStarting = false;
         return;
     }
 
     isStarting = false;
-    console.log(`[PROCESS] ${daemonLabel} ready (PID ${taskProcess.pid}, profile ${resolvedId}, ipc ${ipcType})`);
+    // When start.js supervises us it prints the startup block, including the daemon line
+    if (!process.env.MULTIAI_SUPERVISED) {
+        console.log(`daemon: ${engine} (PID ${taskProcess.pid}, profile ${resolvedId}, ipc ${ipcType})`);
+    }
 
     const logPrefix = engine === "go" ? "GO DAEMON" : "NODE DAEMON";
     // The daemon tags its own stdout lines; forward them instead of stacking prefixes
@@ -367,7 +370,7 @@ function startTaskServer() {
             if (isShuttingDown) return;
             // code === null means a signal killed it (usually shutdown); stay quiet there
             if (code !== null) {
-                console.log(`[PROCESS] ${daemonLabel} exited with code ${code}, respawning in 1s`);
+                console.log(`${daemonLabel} exited (code ${code}), restarting`);
             }
             if (respawnTimer) clearTimeout(respawnTimer);
             respawnTimer = setTimeout(() => {
@@ -378,7 +381,7 @@ function startTaskServer() {
     });
 
     taskProcess.on("error", (err) => {
-        console.error(`[PROCESS ERROR] Task daemon error: ${err.message}`);
+        console.error(`error: task daemon: ${err.message}`);
     });
 }
 
@@ -389,7 +392,6 @@ function cleanupAndExit(exitCode = 0) {
         respawnTimer = null;
     }
     if (taskProcess && !taskProcess.killed) {
-        console.log(`[PROCESS] Terminating task daemon (PID: ${taskProcess.pid})...`);
         taskProcess.removeAllListeners("close");
         killProcessTree(taskProcess, "SIGTERM");
         taskProcess = null;
@@ -406,22 +408,15 @@ function cleanupAndExit(exitCode = 0) {
 function initSupervisor() {
     startTaskServer();
 
-    process.on("SIGINT", () => {
-        console.log("\n[PROCESS] Received SIGINT (Ctrl+C). Cleaning up...");
-        cleanupAndExit(0);
-    });
-
-    process.on("SIGTERM", () => {
-        console.log("\n[PROCESS] Received SIGTERM. Cleaning up...");
-        cleanupAndExit(0);
-    });
+    process.on("SIGINT", () => cleanupAndExit(0));
+    process.on("SIGTERM", () => cleanupAndExit(0));
 
     process.on("uncaughtException", (err) => {
         if (err && (err.code === "ERR_STREAM_WRITE_AFTER_END" || err.code === "ECONNRESET" || err.code === "EPIPE")) {
-            console.warn("[PROCESS] Handled client connection disconnect / stream error:", err.code);
+            console.warn("warning: client connection dropped:", err.code);
             return;
         }
-        console.error("[PROCESS] Uncaught exception:", err);
+        console.error("error: uncaught exception:", err);
         cleanupAndExit(1);
     });
 }

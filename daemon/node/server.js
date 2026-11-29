@@ -1484,16 +1484,18 @@ if (socketPath && process.platform !== "win32") {
         try {
             fs.chmodSync(socketPath, 0o777);
         } catch (_) {}
-        console.log(`[NODE DAEMON] Listening on Unix socket: ${socketPath} (PID: ${process.pid})`);
+
     });
 } else {
     server.listen(port, host, () => {
-        console.log(`[NODE DAEMON] Listening on http://${host}:${port} (PID: ${process.pid})`);
+
     });
 }
 
 function handleShutdown() {
-    console.log(`[NODE DAEMON] Shutting down (PID: ${process.pid})...`);
+    if (!process.env.MULTIAI_SUPERVISED) {
+        console.log(`daemon: shutting down (PID ${process.pid})`);
+    }
     for (const [tid, task] of manager.tasks.entries()) {
         if (task.running) {
             manager.killTask(tid);
