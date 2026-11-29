@@ -8,6 +8,7 @@ let animRafId = null;
 let isProgrammaticScroll = false;
 let isUserDetached = false;
 let lastPullTime = 0;
+let scrollDebounceTimer = null;
 const SCROLL_THRESHOLD = 90; // Pixels from bottom before affordance appears
 
 /**
@@ -54,6 +55,30 @@ export function smoothPullToBottom(chat) {
     }
 }
 
+/**
+ * Debounced smooth scroll for rapid updates during streaming/tool execution.
+ * Coalesces multiple scroll requests into a single smooth pull.
+ */
+export function smoothPullToBottomDebounced(chat) {
+    if (!chat) chat = document.getElementById("chat");
+    if (!chat || isUserDetached) return;
+
+    // Clear any pending debounce timer
+    if (scrollDebounceTimer) {
+        clearTimeout(scrollDebounceTimer);
+        scrollDebounceTimer = null;
+    }
+
+    // Trigger smooth pull immediately
+    smoothPullToBottom(chat);
+
+    // Schedule a coalesced pull after a short delay to batch rapid updates
+    scrollDebounceTimer = setTimeout(() => {
+        scrollDebounceTimer = null;
+        smoothPullToBottom(chat);
+    }, 50);
+}
+
 function pullTick(now) {
     animRafId = null;
     const chat = document.getElementById("chat");
@@ -78,9 +103,10 @@ function pullTick(now) {
     const dt = Math.min((now - (lastPullTime || now)) / 1000, 0.05);
     lastPullTime = now;
 
-    // Fluid critically-damped exponential approach (lambda ~ 22)
+    // Fluid critically-damped exponential approach (lambda ~ 10)
     // Produces a smooth magnetic pull without sudden teleports or frame drops
-    const lambda = 22;
+    // Lower lambda = smoother but slower catch-up; higher = snappier but jankier
+    const lambda = 10;
     const factor = 1 - Math.exp(-lambda * dt);
     let step = diff * factor;
 

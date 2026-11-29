@@ -27,7 +27,8 @@ import {
     initScrollToBottom,
     forceReengageAutoScroll,
     detachUserScroll,
-    reengageUserScroll
+    reengageUserScroll,
+    smoothPullToBottomDebounced
 } from "./chat-scroll.js";
 import { openImageLightbox } from "./composer-attachments.js";
 import { renderPlanApprovalActions, handlePlanApprovalClick } from "./plan-hitl.js";
@@ -675,7 +676,7 @@ class StreamBatchRenderer {
         }
 
         const chat = document.getElementById("chat");
-        if (chat) requestScrollToBottom(chat, false);
+        if (chat) smoothPullToBottomDebounced(chat);
     }
 
     markDone(onFinish) {
@@ -1032,7 +1033,7 @@ export function updateAIStream(element, fullText, isDone, startTime, hasTools) {
             bindAIImageCards(element);
             requestScrollToBottom(chat, true);
         } else {
-            requestScrollToBottom(chat, false);
+            smoothPullToBottomDebounced(chat);
         }
         return Promise.resolve();
     }
