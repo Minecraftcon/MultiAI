@@ -23,30 +23,28 @@ const https = require("https");
 const readline = require("readline");
 const { spawn, execSync, spawnSync } = require("child_process");
 
-// ANSI Color Codes
+// ANSI Color Codes — plain text with one dim tone for secondary detail, red for errors.
+// NO_COLOR and non-interactive output keep piped logs free of escape codes.
 const isTTY = Boolean(process.stdout.isTTY);
-const CYAN = isTTY ? "\x1b[96m" : "";
-const GREEN = isTTY ? "\x1b[92m" : "";
-const YELLOW = isTTY ? "\x1b[93m" : "";
-const RED = isTTY ? "\x1b[91m" : "";
-const BOLD = isTTY ? "\x1b[1m" : "";
-const DIM = isTTY ? "\x1b[2m" : "";
-const RESET = isTTY ? "\x1b[0m" : "";
+const useColor = isTTY && !process.env.NO_COLOR && process.env.TERM !== "dumb";
+const DIM = useColor ? "\x1b[2m" : "";
+const RED = useColor ? "\x1b[31m" : "";
+const RESET = useColor ? "\x1b[0m" : "";
 
 function logInfo(msg) {
-    console.log(`${CYAN}[MultiAI]${RESET} ${msg}`);
+    console.log(`[MultiAI] ${msg}`);
 }
 
 function logSuccess(msg) {
-    console.log(`${GREEN}[MultiAI]${RESET} ${msg}`);
+    console.log(`[MultiAI] ${msg}`);
 }
 
 function logWarn(msg) {
-    console.log(`${YELLOW}[MultiAI]${RESET} ${msg}`);
+    console.log(`[MultiAI] warning: ${msg}`);
 }
 
 function logError(msg) {
-    console.error(`${RED}[MultiAI ERROR]${RESET} ${msg}`);
+    console.error(`${RED}[MultiAI] error: ${msg}${RESET}`);
 }
 
 function formatBytes(bytes) {
@@ -76,7 +74,8 @@ function isPortInUse(port, host = "127.0.0.1") {
     });
 }
 
-function killProcessOnPort(port) {
+function killProcessOnPort(port, { quiet = false } = {}) {
+    const note = (msg) => { if (!quiet) logInfo(msg); };
     if (process.platform === "win32") {
         try {
             const out = execSync(`netstat -ano | findstr :${port}`, { encoding: "utf8" });
@@ -85,7 +84,7 @@ function killProcessOnPort(port) {
                 const parts = line.trim().split(/\s+/);
                 if (parts.length >= 5 && parts.includes("LISTENING")) {
                     const pid = parts[parts.length - 1];
-                    logWarn(`Releasing port ${port} (killing PID ${pid})...`);
+                    note(`releasing port ${port} (PID ${pid})`);
                     execSync(`taskkill /F /T /PID ${pid}`, { stdio: "ignore" });
                 }
             }
@@ -97,7 +96,7 @@ function killProcessOnPort(port) {
             for (const pid of pids) {
                 const p = parseInt(pid.trim(), 10);
                 if (!isNaN(p) && p !== process.pid) {
-                    logWarn(`Releasing port ${port} (killing PID ${p})...`);
+                    note(`releasing port ${port} (PID ${p})`);
                     try {
                         process.kill(p, "SIGKILL");
                     } catch (_) {}
@@ -195,7 +194,7 @@ function resolveModelsPath(rootDir) {
     return userModels;
 }
 
-function ensureUserConfiguration(rootDir) {
+function ensureUserConfiguration(rootDir, { verbose = false } = {}) {
     const userDir = getUserStorageDir();
     const userConfig = path.join(userDir, "config.ini");
     if (!fs.existsSync(userConfig) || fs.statSync(userConfig).size === 0) {
@@ -216,7 +215,7 @@ function ensureUserConfiguration(rootDir) {
             }
         }
     } else {
-        logSuccess(`config.ini found (${userConfig}).`);
+        if (verbose) logInfo(`config ${userConfig}`);
     }
 
     const userModels = path.join(userDir, "models.yaml");
@@ -231,7 +230,7 @@ function ensureUserConfiguration(rootDir) {
             }
         }
     } else {
-        logSuccess(`models.yaml found (${userModels}).`);
+        if (verbose) logInfo(`models ${userModels}`);
     }
 }
 
@@ -256,8 +255,8 @@ function getPlatformDaemonInfo() {
     }
 }
 
-function checkSetup(rootDir) {
-    console.log(`\n${BOLD}${CYAN}=== MultiSearch AI Setup & Pre-Flight Check ===${RESET}\n`);
+function checkSetup(rootDir, { verbose = false } = {}) {
+    if (verbose) console.log("\nMultiAI pre-flight\n");
 
     // 1. Check Node.js
     const nodeVer = process.version;
@@ -267,13 +266,13 @@ function checkSetup(rootDir) {
         logError(`Node.js 18+ is required. Detected Node.js ${nodeVer}.`);
         process.exit(1);
     }
-    logSuccess(`Node.js verified: ${nodeVer}`);
+    if (verbose) logInfo(`node ${nodeVer}`);
 
     // 2. Check npm
     const npmBin = findExecutable("npm") || "npm";
     try {
         const npmVer = execSync(`${npmBin} -v`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-        logSuccess(`npm found: v${npmVer}`);
+        if (verbose) logInfo(`npm v${npmVer}`);
     } catch (_) {
         logWarn("npm executable could not be directly probed, proceeding with system Node runtime.");
     }
@@ -298,7 +297,7 @@ function checkSetup(rootDir) {
         }
         logSuccess("Node dependencies installed successfully.");
     } else {
-        logSuccess("Node dependencies verified (yaml, @langchain/langgraph, @langchain/core, @modelcontextprotocol/sdk present).");
+        if (verbose) logInfo("dependencies ok");
     }
 
     // 4. Verify Task Daemon Engine (Pure Node default, Go optional)
@@ -306,15 +305,15 @@ function checkSetup(rootDir) {
     const daemonBin = path.join(rootDir, "daemon", "bin", binName);
     const legacyBin = path.join(rootDir, "bin", binName);
     if (fs.existsSync(daemonBin) || fs.existsSync(legacyBin)) {
-        logSuccess(`Optional high-performance Go task daemon binary verified (${binName}).`);
+        if (verbose) logInfo(`task daemon go (${binName})`);
     } else {
-        logSuccess("Default high-performance pure Node task daemon verified (daemon/node/server.js).");
+        if (verbose) logInfo("task daemon node");
     }
 
     // 5. Ensure ~/.MultiAI configuration
-    ensureUserConfiguration(rootDir);
+    ensureUserConfiguration(rootDir, { verbose });
 
-    console.log(`\n${GREEN}All dependencies and setup checks passed!${RESET}\n`);
+    if (verbose) console.log("\npre-flight passed\n");
 }
 
 function resolveEditor() {
@@ -391,8 +390,8 @@ class ProcessSupervisor {
     }
 
     spawn(name, cmd, args, options = {}) {
-        const color = options.color || RESET;
-        const prefix = `${color}[${name}]${RESET} `;
+        // The supervised server tags its own lines, so it needs no extra [Server] prefix
+        const prefix = options.prefix === false ? "" : `${DIM}[${name}]${RESET} `;
         this.serviceConfigs[name] = { cmd, args, options };
 
         const child = spawn(cmd, args, {
@@ -480,11 +479,10 @@ class ProcessSupervisor {
         if (this.isShuttingDown) return;
         this.isShuttingDown = true;
 
-        console.log(`\n${YELLOW}[MultiAI] Stopping all servers...${RESET}`);
+        console.log("\n[MultiAI] stopping...");
 
-        for (const { name, proc } of this.processes) {
+        for (const { proc } of this.processes) {
             if (proc.exitCode === null) {
-                logInfo(`Stopping ${name} (PID ${proc.pid})...`);
                 if (process.platform === "win32") {
                     try {
                         execSync(`taskkill /F /T /PID ${proc.pid}`, { stdio: "ignore" });
@@ -501,16 +499,16 @@ class ProcessSupervisor {
             }
         }
 
-        killProcessOnPort(this.webPort);
-        if (this.webPort !== 8080) killProcessOnPort(8080);
-        killProcessOnPort(5000);
+        killProcessOnPort(this.webPort, { quiet: true });
+        if (this.webPort !== 8080) killProcessOnPort(8080, { quiet: true });
+        killProcessOnPort(5000, { quiet: true });
 
         const sockPath = path.join(getUserStorageDir(), "task_server.sock");
         if (fs.existsSync(sockPath)) {
             try { fs.unlinkSync(sockPath); } catch (_) {}
         }
 
-        console.log(`${GREEN}[MultiAI] All servers stopped cleanly. Goodbye!${RESET}\n`);
+        console.log("[MultiAI] stopped\n");
     }
 }
 
@@ -537,15 +535,14 @@ function runConsole(supervisor, rootDir, workspaceDir, port, host) {
     const probeHost = (host === "0.0.0.0" || !host) ? "127.0.0.1" : host;
 
     function printHelp() {
-        console.log(`\n${BOLD}${CYAN}MultiAI Server Console Commands:${RESET}`);
-        console.log(`  ${BOLD}stop${RESET} | ${BOLD}exit${RESET} | ${BOLD}quit${RESET}     Stop all servers and exit cleanly`);
-        console.log(`  ${BOLD}restart${RESET} | ${BOLD}reload${RESET}       Restart web server and task server`);
-        console.log(`  ${BOLD}pull${RESET} [args]            Run 'git pull' and auto-restart if updated`);
-        console.log(`  ${BOLD}status${RESET} | ${BOLD}info${RESET}         Show server status, active ports, PID, uptime`);
-        console.log(`  ${BOLD}conf${RESET} | ${BOLD}config${RESET}         Open config.ini in editor ($EDITOR or nano)`);
-        console.log(`  ${BOLD}models${RESET} | ${BOLD}model${RESET}       Open models.yaml in editor ($EDITOR or nano)`);
-        console.log(`  ${BOLD}clear${RESET} | ${BOLD}cls${RESET}           Clear console screen`);
-        console.log(`  ${BOLD}help${RESET} | ${BOLD}?${RESET}              Show this help message\n`);
+        console.log("\n  stop       stop servers and exit");
+        console.log("  restart    restart web + task server");
+        console.log("  pull       git pull, restart if updated");
+        console.log("  status     uptime, ports, PIDs");
+        console.log("  conf       open config.ini");
+        console.log("  models     open models.yaml");
+        console.log("  clear      clear the screen");
+        console.log("  help       this list\n");
     }
 
     async function printStatus() {
@@ -567,25 +564,23 @@ function runConsole(supervisor, rootDir, workspaceDir, port, host) {
         const tcpActive = await isPortInUse(5000, "127.0.0.1");
         const ipcDesc = sockExists || process.platform !== "win32" ? `Unix Socket (active: ${sockExists})` : `TCP 5000 (active: ${tcpActive})`;
 
-        console.log(`\n${BOLD}${CYAN}=== MultiAI Server Status ===${RESET}`);
-        console.log(`  ${BOLD}State:${RESET}        ${GREEN}Running${RESET}`);
-        console.log(`  ${BOLD}Web URL:${RESET}      ${CYAN}http://${displayHost}:${port}${RESET}`);
-        console.log(`  ${BOLD}Uptime:${RESET}       ${uptimeStr}`);
-        console.log(`  ${BOLD}Git Branch:${RESET}   ${YELLOW}${branch}${RESET} (${commit})`);
-        console.log(`  ${BOLD}Ports/IPC:${RESET}    Web: ${port} (active: ${webActive}), Task IPC: ${ipcDesc}`);
-        console.log(`  ${BOLD}Processes:${RESET}`);
+        console.log("\n  MultiAI");
+        console.log(`  url        http://${displayHost}:${port}`);
+        console.log(`  uptime     ${uptimeStr}`);
+        console.log(`  branch     ${branch} (${commit})`);
+        console.log(`  ports      web ${port} (active: ${webActive}), task ipc ${ipcDesc}`);
         for (const { name, proc } of supervisor.processes) {
-            const pStatus = proc.exitCode === null ? "Alive" : `Exited (${proc.exitCode})`;
-            console.log(`    - ${name}: PID ${proc.pid} [${pStatus}]`);
+            const pStatus = proc.exitCode === null ? "running" : `exited (${proc.exitCode})`;
+            console.log(`  process    ${name} · PID ${proc.pid} · ${pStatus}`);
         }
-        console.log(`${CYAN}=============================${RESET}\n`);
+        console.log("");
     }
 
     async function doPull(argsStr = "", forceRestart = false) {
         logInfo("Fetching latest changes from git repository...");
         try {
             const out = execSync(`git pull ${argsStr}`, { cwd: rootDir, encoding: "utf8" }).trim();
-            console.log(`${GREEN}${out}${RESET}`);
+            console.log(out);
             if (!out.includes("Already up to date.") || forceRestart) {
                 logSuccess("Updates detected! Restarting server to apply updates...");
                 if (await supervisor.restartService("Server", port)) {
@@ -604,7 +599,7 @@ function runConsole(supervisor, rootDir, workspaceDir, port, host) {
     const rl = readline.createInterface({
         input: process.stdin,
         output: process.stdout,
-        prompt: isTTY ? `${BOLD}${CYAN}multiai>${RESET} ` : ""
+        prompt: isTTY ? "multiai> " : ""
     });
 
     rl.prompt();
@@ -640,7 +635,7 @@ function runConsole(supervisor, rootDir, workspaceDir, port, host) {
             await printStatus();
         } else if (["clear", "cls"].includes(command)) {
             console.clear();
-            console.log(`\n${BOLD}${CYAN}MultiAI Console Active${RESET} (type 'help' for commands)\n`);
+            console.log("\n  MultiAI console (type 'help')\n");
         } else if (["conf", "config"].includes(command)) {
             const iniPath = resolveConfigIniPath(rootDir);
             openFileInEditor(iniPath, "MultiAI configuration", false);
@@ -650,7 +645,7 @@ function runConsole(supervisor, rootDir, workspaceDir, port, host) {
         } else if (["help", "?", "h"].includes(command)) {
             printHelp();
         } else {
-            console.log(`${YELLOW}Unknown command: '${command}'. Type 'help' for available commands.${RESET}`);
+            console.log(`Unknown command: '${command}'. Type 'help'.`);
         }
 
         rl.prompt();
@@ -717,7 +712,7 @@ async function main() {
     }
 
     // 1. Run Pre-Flight Setup Check
-    checkSetup(rootDir);
+    checkSetup(rootDir, { verbose: checkOnly });
 
     if (checkOnly) {
         process.exit(0);
@@ -769,9 +764,8 @@ async function main() {
     const nodeModulesPath = path.join(rootDir, "node_modules");
     nodeEnv.NODE_PATH = nodeEnv.NODE_PATH ? `${nodeModulesPath}:${nodeEnv.NODE_PATH}` : nodeModulesPath;
 
-    logInfo(`Starting MultiAI on ${displayHost}:${port} (workspace: ${workspaceDir})...`);
     supervisor.spawn("Server", process.execPath, ["--watch", serverScript], {
-        color: GREEN,
+        prefix: false,
         cwd: workspaceDir,
         env: nodeEnv
     });
@@ -790,12 +784,10 @@ async function main() {
 
     if (ready) {
         await new Promise(r => setTimeout(r, 400));
-        console.log("\n" + "=".repeat(62));
-        console.log(`  ${BOLD}${GREEN}✓ MultiSearch AI is live and ready!${RESET}`);
-        console.log(`  ${BOLD}Local URL:${RESET} ${CYAN}${url}${RESET}`);
-        console.log(`  ${BOLD}Server Console:${RESET} Type ${CYAN}help${RESET} for commands (${CYAN}stop${RESET}, ${CYAN}restart${RESET}, ${CYAN}pull${RESET}, ${CYAN}status${RESET})`);
-        console.log(`  ${DIM}Press Ctrl+C or type 'stop' to shut down.${RESET}`);
-        console.log("=".repeat(62) + "\n");
+        console.log(`\nMultiAI ready  ${url}`);
+        console.log(`  workspace  ${workspaceDir}`);
+        console.log(`  commands   help · stop · restart · pull · status`);
+        console.log(`  ${DIM}Ctrl+C or 'stop' to shut down.${RESET}\n`);
 
         if (!noBrowser) {
             try {

@@ -69,7 +69,9 @@ class McpManager {
         this.initialized = true;
         const config = this.loadConfig();
         const serverIds = Object.keys(config);
-        console.log(`[MCP] Initializing ${serverIds.length} configured MCP server(s)...`);
+        if (serverIds.length > 0) {
+            console.log(`[MCP] starting ${serverIds.length} server(s)`);
+        }
 
         for (const [id, srvConfig] of Object.entries(config)) {
             if (srvConfig.enabled !== false) {

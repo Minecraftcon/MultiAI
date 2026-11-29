@@ -266,8 +266,6 @@ function startTaskServer() {
         }
     }
 
-    console.log(`[SANDBOX] Launching ${daemonLabel} with profile '${resolvedId}' (${profile.name || "Default"}), IPC: ${ipcType}`);
-
     const taskEnv = {
         ...process.env,
         MULTIAI_REPO_DIR: repoRoot,
@@ -347,12 +345,13 @@ function startTaskServer() {
     }
 
     isStarting = false;
-    console.log(`[PROCESS] Started ${daemonLabel} with PID: ${taskProcess.pid} (engine: ${engine}, workspace: ${process.cwd()})`);
+    console.log(`[PROCESS] ${daemonLabel} ready (PID ${taskProcess.pid}, profile ${resolvedId}, ipc ${ipcType})`);
 
     const logPrefix = engine === "go" ? "GO DAEMON" : "NODE DAEMON";
+    // The daemon tags its own stdout lines; forward them instead of stacking prefixes
     taskProcess.stdout.on("data", (data) => {
         const text = data.toString().trim();
-        if (text) console.log(`[${logPrefix} STDOUT] ${text}`);
+        if (text) console.log(text);
     });
 
     taskProcess.stderr.on("data", (data) => {
@@ -361,16 +360,21 @@ function startTaskServer() {
     });
 
     taskProcess.on("close", (code) => {
-        console.log(`[PROCESS] ${daemonLabel} exited with code ${code}`);
         taskProcess = null;
-        if (!isShuttingDown) {
+        // On shutdown the daemon usually dies before this process handles its own SIGTERM,
+        // so give the shutdown flag a moment before reporting a respawn that won't happen.
+        setTimeout(() => {
+            if (isShuttingDown) return;
+            // code === null means a signal killed it (usually shutdown); stay quiet there
+            if (code !== null) {
+                console.log(`[PROCESS] ${daemonLabel} exited with code ${code}, respawning in 1s`);
+            }
             if (respawnTimer) clearTimeout(respawnTimer);
-            console.log(`[PROCESS] Respawning in 1s...`);
             respawnTimer = setTimeout(() => {
                 respawnTimer = null;
                 startTaskServer();
             }, 1000);
-        }
+        }, 250);
     });
 
     taskProcess.on("error", (err) => {

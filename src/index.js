@@ -37,7 +37,10 @@ if (targetWorkspace) {
 async function startServer() {
     // 1. Ensure frontend vendor libraries (marked, highlight, katex, lucide, etc.) are present
     try {
-        await ensureVendorFiles();
+        const vendor = await ensureVendorFiles({ quiet: true });
+        if (vendor && vendor.downloaded > 0) {
+            console.log(`[VENDOR] cached ${vendor.downloaded} frontend asset(s)`);
+        }
     } catch (err) {
         console.warn("[VENDOR] Check error:", err.message);
     }
@@ -65,7 +68,10 @@ async function startServer() {
 
     server.listen(PORT, HOST, () => {
         const hostDisplay = HOST === "0.0.0.0" ? "localhost" : HOST;
-        console.log(`Node Server running at http://${hostDisplay}:${PORT}`);
+        // A supervisor (start.js) prints its own ready banner; only announce when standalone
+        if (!process.env.MULTIAI_SUPERVISED) {
+            console.log(`[SERVER] http://${hostDisplay}:${PORT}`);
+        }
         initConsole({ port: PORT, host: hostDisplay });
     });
 }
