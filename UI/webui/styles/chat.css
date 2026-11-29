@@ -1266,25 +1266,20 @@
 .chat-scroll-btn.has-unread::after {
     content: '';
     position: absolute;
-    top: 5px;
-    right: 5px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #3b82f6;
-    box-shadow: 0 0 6px rgba(59, 130, 246, 0.6);
-    animation: unreadPulse 2s infinite ease-in-out;
+    inset: -1px;
+    border-radius: inherit;
+    border: 1px solid var(--accent, #3b82f6);
+    pointer-events: none;
 }
 
-@keyframes unreadPulse {
-    0%, 100% {
-        transform: scale(1);
-        opacity: 1;
-    }
-    50% {
-        transform: scale(1.35);
-        opacity: 0.65;
-    }
+.chat-scroll-btn.has-unread.generating::after {
+    border-right-color: transparent;
+    border-bottom-color: transparent;
+    animation: unreadSpin 1.1s linear infinite;
+}
+
+@keyframes unreadSpin {
+    to { transform: rotate(360deg); }
 }
 
 .chat-scroll-btn:hover {

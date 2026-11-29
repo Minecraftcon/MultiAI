@@ -381,6 +381,33 @@ body.term-open-top #appShell {
     border-color: var(--border-strong, rgba(255, 255, 255, 0.25));
 }
 
+/* Mobile: replace the header pill with a small static dot on the right-panel toggle */
+@media (max-width: 768px), (pointer: coarse) {
+    .header-terminal-pill {
+        display: none !important;
+    }
+
+    #headerRightPanelBtn.has-active-terminal {
+        position: relative;
+    }
+
+    #headerRightPanelBtn.has-active-terminal::after {
+        content: "";
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #fff;
+        pointer-events: none;
+    }
+
+    :root[data-theme="light"] #headerRightPanelBtn.has-active-terminal::after {
+        background: #111;
+    }
+}
+
 /* Header Terminal Persistence Pill (visible in Chat view when session is alive) */
 .header-terminal-pill {
     display: inline-flex;

@@ -498,6 +498,8 @@ class ChatBoxComponent {
     setGenerating(active) {
         if (!this.sendBtn || !this.inputEl) return;
         const modelSelect = document.getElementById("modelSelect");
+        const scrollBtn = document.getElementById("scrollToBottomBtn");
+        if (scrollBtn) scrollBtn.classList.toggle("generating", active);
 
         if (active) {
             this.sendBtn.classList.add("generating");

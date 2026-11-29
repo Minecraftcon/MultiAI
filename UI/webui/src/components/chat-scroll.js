@@ -318,12 +318,20 @@ export function initScrollToBottom() {
     }
     ensureSentinel();
 
-    // Scroll to bottom on button click: force re-engage and smoothly pull
+    // Scroll to bottom on button click: jump straight to the real bottom
     btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        forceReengageAutoScroll(chat);
+        isUserDetached = false;
         btn.classList.remove("visible", "has-unread");
+        if (animRafId) {
+            cancelAnimationFrame(animRafId);
+            animRafId = null;
+        }
+        isProgrammaticScroll = true;
+        chat.scrollTop = Math.max(0, chat.scrollHeight - chat.clientHeight);
+        isProgrammaticScroll = false;
+        updateVisibility();
     });
 
     // Update whenever chat session changes or messages update

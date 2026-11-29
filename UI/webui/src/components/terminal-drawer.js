@@ -837,6 +837,12 @@ class TerminalDrawerManager {
             panelBtn.classList.toggle("has-active-session", count > 0);
         }
 
+        // On mobile the pill is replaced by a small dot on the drawer toggle.
+        const drawerBtn = document.getElementById("headerRightPanelBtn");
+        if (drawerBtn) {
+            drawerBtn.classList.toggle("has-active-terminal", count > 0 && !this.isOpen);
+        }
+
         const headerPill = document.getElementById("headerTerminalPill");
         if (headerPill) {
             if (count > 0 && !this.isOpen) {
