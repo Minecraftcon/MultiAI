@@ -37,7 +37,13 @@ class WorkspaceWatcher {
             "__pycache__",
             ".pytest_cache",
             ".idea",
-            ".vscode"
+            ".vscode",
+            "dist",
+            "build",
+            "logs",
+            ".next",
+            "out",
+            "coverage"
         ]);
 
         for (const p of parts) {
