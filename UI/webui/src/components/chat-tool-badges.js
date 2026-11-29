@@ -1649,6 +1649,24 @@ export function addThoughtTrace(element, text) {
 }
 
 /**
+ * Adds a thought trace to the activity area, with change detection to avoid flicks.
+ * Returns the item element (or null if text is empty).
+ */
+export function addThoughtTraceWithDetection(element, text) {
+    const existing = element._activeRoundThoughtEl || element.querySelector(".activity-thought-item:last-child");
+    if (existing) {
+        const currentText = existing.innerHTML;
+        const { thoughtHtml, content } = extractThoughtAndContent(text);
+        let renderedHtml = "";
+        if (thoughtHtml) renderedHtml += thoughtHtml;
+        const commentary = (content || "").trim();
+        if (commentary) renderedHtml += (renderedHtml ? "<br>" : "") + parseMarkdown(commentary);
+        if (renderedHtml.trim() === currentText) return null; // No change
+    }
+    return addThoughtTrace(element, text);
+}
+
+/**
  * Automatically wraps long reasoning thought blocks into collapsible containers.
  */
 export function wrapHugeThoughts(root) {

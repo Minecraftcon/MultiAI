@@ -933,12 +933,18 @@ export function updateAIStream(element, fullText, isDone, startTime, hasTools) {
                         searchContainer.appendChild(activeRoundThought);
                     }
                     element._activeRoundThoughtEl = activeRoundThought;
+                    element._lastRoundThought = null; // Reset for new thought element
                 }
-                activeRoundThought.innerHTML = sanitizedThought;
+                // Only replace innerHTML when content actually changed (avoids flicks from constant DOM recreation)
+                if (element._lastRoundThought !== activeRoundThought.innerHTML) {
+                    activeRoundThought.innerHTML = sanitizedThought;
+                    element._lastRoundThought = sanitizedThought;
+                }
                 wrapTablesForScroll(activeRoundThought);
                 if (isDone) {
                     activeRoundThought.classList.remove("streaming");
                     element._activeRoundThoughtEl = null;
+                    element._lastRoundThought = null; // Clean up when done
                 }
             }
         }
