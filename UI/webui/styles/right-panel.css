@@ -1923,6 +1923,15 @@ html.is-android .terminal-drawer.fused-mode {
     touch-action: pan-y !important;
 }
 
+/* A fused terminal lives inside the right panel, so it must never outlive it.
+   Fused mode forces visibility: visible to beat the drawer's own hidden state,
+   which otherwise keeps the terminal painted after the panel closes on Android,
+   where the panel is kept on-screen for GPU compositing. */
+html body:not(.right-panel-open) .terminal-drawer.fused-mode {
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
 /* Embedded Web Browser Mount */
 .right-panel-browser-mount {
     flex: 1;
@@ -2110,11 +2119,18 @@ html.is-android .terminal-drawer.fused-mode {
 }
 
 /* Hardware accelerated layer & smooth scrolling on Android */
+/* Keep the panel on its own composited layer without pinning it on-screen:
+   the 3d transform still slides it out when closed. */
 html.is-android #rightPanel {
-    transform: translateZ(0);
-    -webkit-transform: translateZ(0);
+    transform: translate3d(100%, 0, 0);
+    -webkit-transform: translate3d(100%, 0, 0);
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+}
+
+html.is-android body.right-panel-open #rightPanel {
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
 }
 
 html.is-android .right-panel-backdrop {

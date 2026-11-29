@@ -514,6 +514,7 @@ class RightPanelManager {
 
     close() {
         this.isOpen = false;
+        this.unfuseTerminal();
         if (this.panelEl) {
             this.panelEl.setAttribute("aria-hidden", "true");
         }
@@ -2177,6 +2178,25 @@ class RightPanelManager {
         this.switchTab(tabId);
     }
 
+    /**
+     * A fused terminal is hosted by the right panel, so closing the panel closes it too
+     * instead of leaving it behind (it is repositioned by fused mode, not by the drawer).
+     */
+    unfuseTerminal() {
+        if (!terminalDrawer || !terminalDrawer.drawerEl) return;
+        const el = terminalDrawer.drawerEl;
+        if (!el.classList.contains("fused-mode")) return;
+
+        if (typeof terminalDrawer.close === "function") terminalDrawer.close();
+        el.classList.remove("fused-mode");
+        for (const prop of ["display", "width", "height", "opacity", "pointer-events"]) {
+            el.style.removeProperty(prop);
+        }
+        if (el.parentElement !== document.body) {
+            document.body.appendChild(el);
+        }
+    }
+
     fuseTerminal() {
         if (!this.fusedTerminalContainer || !terminalDrawer) return;
 
@@ -2190,6 +2210,9 @@ class RightPanelManager {
             }
             terminalDrawer.drawerEl.classList.add("fused-mode");
             terminalDrawer.drawerEl.classList.add("open");
+            // A leftover fullscreen/dock class from the standalone drawer must not
+            // override the fused layout; drawer.open() restores it when unfused.
+            terminalDrawer.drawerEl.classList.remove("fullscreen");
             terminalDrawer.drawerEl.style.display = "flex";
             terminalDrawer.drawerEl.style.opacity = "1";
             terminalDrawer.drawerEl.style.pointerEvents = "auto";
