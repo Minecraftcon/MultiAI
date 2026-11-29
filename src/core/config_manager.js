@@ -17,6 +17,7 @@ const DEFAULT_CONFIG = {
         Host: "0.0.0.0",
         LogLevel: "info",
         LogFile: "./logs.txt",
+        PostStartScript: "",
         SystemPreset: "default",
         UIStyle: "multiai"
     },

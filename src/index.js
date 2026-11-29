@@ -73,6 +73,21 @@ async function startServer() {
             console.log(`server: listening on http://${hostDisplay}:${PORT}`);
         }
         initConsole({ port: PORT, host: hostDisplay });
+
+        // 5. Execute post-start script if configured
+        const postStartScript = appConfig.General?.PostStartScript;
+        if (postStartScript && postStartScript.trim()) {
+            console.log(`[PostStart] Executing: ${postStartScript}`);
+            const { exec } = require("child_process");
+            exec(postStartScript, { cwd: process.cwd(), shell: true }, (err, stdout, stderr) => {
+                if (err) {
+                    console.warn(`[PostStart] Script failed: ${err.message}`);
+                    if (stderr) console.warn(`[PostStart] stderr: ${stderr.trim()}`);
+                } else if (stdout) {
+                    console.log(`[PostStart] ${stdout.trim()}`);
+                }
+            });
+        }
     });
 }
 
