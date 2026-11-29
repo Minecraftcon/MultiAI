@@ -13,6 +13,7 @@ import { runAgent } from "../services/agent.js";
 import { saveStoredChats } from "../services/storage.js";
 import { renderChatList } from "./side-panel.js";
 import { escapeHTML } from "../utils/dom.js";
+import { isSystemNotice } from "../utils/turns.js";
 
 let recoveryContext = null;
 
@@ -299,7 +300,7 @@ export async function continueFromFailedPoint() {
 
     // 3. Clean session messages up to the user turn
     // (runAgent will re-push the user turn cleanly)
-    const userMsgIndex = session.messages.findLastIndex(m => m.role === "user");
+    const userMsgIndex = session.messages.findLastIndex(m => m.role === "user" && !isSystemNotice(m));
     if (userMsgIndex !== -1) {
         session.messages = session.messages.slice(0, userMsgIndex);
     }

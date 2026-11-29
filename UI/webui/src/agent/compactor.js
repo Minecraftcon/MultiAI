@@ -3,6 +3,7 @@ import { COMPACTION_BUFFER_TOKENS, COMPACTION_MIN_MESSAGES } from "../config.js"
 import { state } from "../state/index.js";
 import { logEvent } from "../utils/logger.js";
 import { extractText } from "../utils/dom.js";
+import { isSystemNotice } from "../utils/turns.js";
 import { callChatModel } from "./chat-client.js";
 import { addCompactionBadge } from "../components/chat-ui.js";
 import { saveStoredChats } from "../services/storage.js";
@@ -304,7 +305,7 @@ export function compileWorkingMessages(session) {
         if (!turn) continue;
 
         // Skip legacy synthetic system notice user turns
-        if (turn.role === "user" && typeof turn.content === "string" && turn.content.startsWith("[System Notice]:")) {
+        if (isSystemNotice(turn)) {
             continue;
         }
 
@@ -401,7 +402,7 @@ export async function compactSessionContext({ session, currentAIMessage, selecte
     const userIndices = [];
     for (let i = 1; i < msgs.length; i++) {
         const m = msgs[i];
-        if (m.role === "user" && !(typeof m.content === "string" && m.content.startsWith("[System Notice]:"))) {
+        if (m.role === "user" && !isSystemNotice(m)) {
             userIndices.push(i);
         }
     }

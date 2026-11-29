@@ -2,6 +2,7 @@
    CHAT UI, BADGES, STREAM UPDATER & ACCORDIONS
    ========================================================= */
 import { escapeHTML, wrapTablesForScroll, extractChatTitleAndContent } from "../utils/dom.js";
+import { isSystemNotice } from "../utils/turns.js";
 import { renderIcons } from "../utils/icons.js";
 import { logEvent } from "../utils/logger.js";
 import { state } from "../state.js";
@@ -402,7 +403,7 @@ export function renderSessionMessages(session, chat) {
     chat.innerHTML = "";
 
     const messages = Array.isArray(session.messages) ? session.messages : [];
-    const nonSystem = messages.filter(m => m && m.role !== "system" && !(m.role === "user" && typeof m.content === "string" && m.content.startsWith("[System Notice]:")));
+    const nonSystem = messages.filter(m => m && m.role !== "system" && !isSystemNotice(m));
     if (nonSystem.length === 0) {
         return;
     }

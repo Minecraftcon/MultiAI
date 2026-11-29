@@ -54,6 +54,42 @@ function getVendorList() {
         { url: "https://cdn.jsdelivr.net/npm/mermaid@10.9.3/dist/mermaid.min.js", dest: "mermaid/mermaid.min.js" },
         // Three.js
         { url: "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js", dest: "three/three.min.js" },
+        // Ace editor: index.html loads /vendor/ace/ace.js and the WebUI requests these
+        // themes and modes lazily from /vendor/ace (see right-panel.js / history-editor.js).
+        ...[
+            "ace",
+            "theme-one_dark",
+            "theme-tomorrow",
+            "theme-tomorrow_night",
+            "mode-text",
+            "mode-json",
+            "mode-javascript",
+            "mode-typescript",
+            "mode-jsx",
+            "mode-tsx",
+            "mode-html",
+            "mode-css",
+            "mode-scss",
+            "mode-less",
+            "mode-python",
+            "mode-sh",
+            "mode-markdown",
+            "mode-yaml",
+            "mode-xml",
+            "mode-sql",
+            "mode-rust",
+            "mode-golang",
+            "mode-c_cpp",
+            "mode-java",
+            "mode-php",
+            "mode-ini",
+            "worker-json",
+            "worker-javascript"
+        ].map(name => ({
+            url: `https://cdn.jsdelivr.net/npm/ace-builds@1.45.2/src-min-noconflict/${name}.js`,
+            dest: `ace/${name}.js`,
+            local: `node_modules/ace-builds/src-min-noconflict/${name}.js`
+        })),
         // xterm.js & addons
         { url: "https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js", dest: "xterm/xterm.js", local: "node_modules/@xterm/xterm/lib/xterm.js" },
         { url: "https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css", dest: "xterm/xterm.css", local: "node_modules/@xterm/xterm/css/xterm.css" },

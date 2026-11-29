@@ -2,6 +2,7 @@ import { MAX_TOOL_ROUNDS, MAX_TOOLS_PER_ROUND } from "../config.js";
 import { state } from "../state/index.js";
 import { logEvent } from "../utils/logger.js";
 import { extractText, formatToolResult, extractChatTitleAndContent } from "../utils/dom.js";
+import { isSystemNotice } from "../utils/turns.js";
 import { tools, getActiveToolSchemas, executeTool, onToolStart, onToolComplete, onToolError, hasTool, McpActiveTools } from "../tools/index.js";
 import { registerAgentRunner } from "../tools/terminal/task-watcher.js";
 import { addToolBadge, addThoughtTrace, clearAIStream, updateAIStream, finalizeStopped, finalizeStalled } from "../components/chat-ui.js";
@@ -79,7 +80,7 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
     }
 
     // Clean up any historical synthetic system notices so they never pollute session turns
-    session.messages = session.messages.filter(m => !(m && m.role === "user" && typeof m.content === "string" && m.content.startsWith("[System Notice]:")));
+    session.messages = session.messages.filter(m => !isSystemNotice(m));
 
     const userMsgObj = { role: "user", content: userContent };
     if (badgeInfo) {

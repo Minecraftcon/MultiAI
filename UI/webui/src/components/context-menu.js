@@ -14,6 +14,7 @@ import { runAgent } from "../services/agent.js";
 import { logEvent } from "../utils/logger.js";
 import { showErrorRecoveryPopup } from "./error-recovery.js";
 import { openHistoryEditor } from "./history-editor.js";
+import { isRenderedUserTurn, getUserTurnText } from "../utils/turns.js";
 
 let contextMenuTargetEl = null;
 let contextMenuTargetText = "";
@@ -227,40 +228,16 @@ export function branchFromMessage(targetMsgEl) {
 
     saveCurrentChatState();
 
-    const allMessages = Array.from(chat.querySelectorAll(".message"));
-    const targetIdx = allMessages.indexOf(targetMsgEl);
-    if (targetIdx === -1) return;
+    ensureSessionMessages(session, chat);
 
-    // Messages DOM to keep in new branch
-    const messagesToKeep = allMessages.slice(0, targetIdx + 1);
-    const tempContainer = document.createElement("div");
-    messagesToKeep.forEach(m => tempContainer.appendChild(m.cloneNode(true)));
-    const branchHtml = tempContainer.innerHTML;
+    // Resolve the turn from the bubble itself (tagged index first) instead of counting
+    // rendered user bubbles: notifications and trimmed mobile windows render differently
+    // from history, so counting drifts and branches the wrong slice.
+    const userEl = findUserBubbleFor(targetMsgEl);
+    const msgIndex = userEl ? resolveUserMessageIndex(session, chat, userEl) : -1;
 
-    // Slicing session.messages
-    const userMsgCount = messagesToKeep.filter(m => m.classList.contains("user")).length;
-    let uCount = 0;
-    let cutOffIdx = -1;
-
-    for (let i = 0; i < session.messages.length; i++) {
-        const m = session.messages[i];
-        if (m.role === "user") {
-            uCount++;
-            if (uCount === userMsgCount) {
-                cutOffIdx = i;
-                if (targetMsgEl.classList.contains("ai")) {
-                    while (i + 1 < session.messages.length && session.messages[i + 1].role !== "user") {
-                        i++;
-                        cutOffIdx = i;
-                    }
-                }
-                break;
-            }
-        }
-    }
-
-    const slicedMessages = cutOffIdx !== -1
-        ? session.messages.slice(0, cutOffIdx + 1)
+    const slicedMessages = msgIndex !== -1
+        ? session.messages.slice(0, turnEndIndex(session, msgIndex) + 1)
         : [...session.messages];
 
     const newId = generateChatId();
@@ -292,59 +269,28 @@ export function deleteMessage(targetMsgEl) {
     const chat = document.getElementById("chat");
     if (!chat) return;
 
+    ensureSessionMessages(session, chat);
+
     if (targetMsgEl.classList.contains("user")) {
-        const next = targetMsgEl.nextElementSibling;
-        if (next && next.classList.contains("ai")) {
-            next.remove();
+        const msgIndex = resolveUserMessageIndex(session, chat, targetMsgEl);
+        if (msgIndex !== -1) {
+            dropCompactionStatePast(session, msgIndex);
+            session.messages.splice(msgIndex, turnEndIndex(session, msgIndex) - msgIndex + 1);
         }
-
-        const allUserEls = Array.from(chat.querySelectorAll(".message.user"));
-        const userIndex = allUserEls.indexOf(targetMsgEl);
-        if (userIndex !== -1) {
-            let count = -1;
-            for (let i = 0; i < session.messages.length; i++) {
-                if (session.messages[i].role === "user") {
-                    count++;
-                    if (count === userIndex) {
-                        let removeCount = 1;
-                        while (i + removeCount < session.messages.length && session.messages[i + removeCount].role !== "user") {
-                            removeCount++;
-                        }
-                        session.messages.splice(i, removeCount);
-                        break;
-                    }
-                }
-            }
-        }
+        removeTurnNodes(targetMsgEl);
     } else if (targetMsgEl.classList.contains("ai")) {
-        let prevUser = targetMsgEl.previousElementSibling;
-        while (prevUser && !prevUser.classList.contains("user")) {
-            prevUser = prevUser.previousElementSibling;
-        }
-        if (prevUser) {
-            const uIdx = Array.from(chat.querySelectorAll(".message.user")).indexOf(prevUser);
-            if (uIdx !== -1) {
-                let count = -1;
-                for (let i = 0; i < session.messages.length; i++) {
-                    if (session.messages[i].role === "user") {
-                        count++;
-                        if (count === uIdx) {
-                            let removeCount = 0;
-                            while (i + 1 + removeCount < session.messages.length && session.messages[i + 1 + removeCount].role !== "user") {
-                                removeCount++;
-                            }
-                            if (removeCount > 0) {
-                                session.messages.splice(i + 1, removeCount);
-                            }
-                            break;
-                        }
-                    }
-                }
+        const userEl = findUserBubbleFor(targetMsgEl);
+        const msgIndex = userEl ? resolveUserMessageIndex(session, chat, userEl) : -1;
+        if (msgIndex !== -1) {
+            const endIdx = turnEndIndex(session, msgIndex);
+            if (endIdx > msgIndex) {
+                session.messages.splice(msgIndex + 1, endIdx - msgIndex);
             }
         }
+        removeTurnNodes(targetMsgEl);
+    } else {
+        targetMsgEl.remove();
     }
-
-    targetMsgEl.remove();
     saveStoredChats();
     renderChatList();
 }
@@ -376,26 +322,16 @@ export async function regenerateFromMessage(target) {
 
     if (!userEl || !userPrompt) return;
 
-    const allUserEls = Array.from(chat.querySelectorAll(".message.user"));
-    const userIndex = allUserEls.indexOf(userEl);
-    if (userIndex === -1) return;
-
     const session = state.chatSessions[state.currentChatId];
     if (!session) return;
 
     ensureSessionMessages(session, chat);
 
-    let count = -1;
-    let msgIndex = -1;
-    for (let i = 0; i < session.messages.length; i++) {
-        if (session.messages[i].role === "user") {
-            count++;
-            if (count === userIndex) {
-                msgIndex = i;
-                break;
-            }
-        }
-    }
+    const msgIndex = resolveUserMessageIndex(session, chat, userEl);
+    if (msgIndex === -1) return;
+
+    // The answers about to be dropped may be covered by the compaction briefing
+    dropCompactionStatePast(session, msgIndex);
 
     let promptText = "";
     let images = [];
@@ -502,16 +438,47 @@ export async function regenerateFromMessage(target) {
  * counted when mapping a bubble back to its history entry.
  */
 function isEditableUserMessage(m) {
-    if (!m || m.role !== "user") return false;
-    if (m.isNotification) return false;
-    if (m.isAgentMessage === true || m.sender === "agent") return false;
-    const text = typeof m.content === "string" ? m.content : "";
-    if (text.startsWith("[System Notice]:")) return false;
-    if (text.startsWith("[Background Task Notification]:")) return false;
-    if (text.startsWith("[Timer Notification]:")) return false;
-    if (text.startsWith("[Background Task Timeout]:")) return false;
-    if (text.startsWith("[Agent Message]:") || text.startsWith("[Message from Agent")) return false;
-    return true;
+    return isRenderedUserTurn(m);
+}
+
+/**
+ * Drops a compaction briefing that summarized turns which no longer exist in the
+ * history (inline edit, regenerate, delete). Keeping it would let the model recall
+ * content the visible conversation no longer contains.
+ */
+function dropCompactionStatePast(session, cutIndex) {
+    const compactedThrough = session?.compactionState?.compactedThroughIndex;
+    if (typeof compactedThrough === "number" && compactedThrough > cutIndex) {
+        delete session.compactionState;
+    }
+}
+
+/** Nearest user bubble for a rendered message element (turn groups are flat siblings). */
+function findUserBubbleFor(el) {
+    if (!el) return null;
+    if (el.classList.contains("user")) return el;
+    let prev = el.previousElementSibling;
+    while (prev && !prev.classList.contains("user")) prev = prev.previousElementSibling;
+    return prev || null;
+}
+
+/** Last session index belonging to the turn that starts at msgIndex. */
+function turnEndIndex(session, msgIndex) {
+    let idx = msgIndex;
+    while (idx + 1 < session.messages.length && session.messages[idx + 1]?.role !== "user") idx++;
+    return idx;
+}
+
+/** Removes a rendered turn: the element itself plus its siblings up to the next user bubble. */
+function removeTurnNodes(startEl) {
+    let el = startEl;
+    while (el) {
+        const next = el.nextElementSibling;
+        el.remove();
+        if (!next) break;
+        if (next.classList && next.classList.contains("user")) break;
+        el = next;
+    }
 }
 
 /**
@@ -559,11 +526,22 @@ export function ensureSessionMessages(session, chat = document.getElementById("c
     const userCount = session.messages.filter(m => m.role === "user").length;
     const domUserEls = chat ? Array.from(chat.querySelectorAll(".message.user")) : [];
     if (userCount < domUserEls.length && chat) {
+        // Re-attach stored user turns that match a rendered bubble so image parts,
+        // attachments and turn metadata are not flattened into plain text.
+        const storedByText = new Map();
+        for (const m of session.messages) {
+            if (!m || m.role !== "user") continue;
+            const key = getUserTurnText(m.content).trim();
+            if (key && !storedByText.has(key)) storedByText.set(key, m);
+        }
         const msgs = [{ role: "system", content: state.activeSystemPrompt }];
         chat.querySelectorAll(".message").forEach(el => {
             if (el.classList.contains("user")) {
                 const text = el.querySelector(".msg-bubble-text")?.textContent || el.dataset.rawText || el.textContent.trim();
-                msgs.push({ role: "user", content: text });
+                const key = String(text).trim();
+                const stored = key ? storedByText.get(key) : undefined;
+                if (stored) storedByText.delete(key);
+                msgs.push(stored || { role: "user", content: text });
                 el.dataset.msgIndex = String(msgs.length - 1);
             } else if (el.classList.contains("ai")) {
                 const text = el.querySelector(".final-content")?.textContent || el.dataset.rawText || el.textContent.trim();

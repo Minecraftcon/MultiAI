@@ -24,6 +24,7 @@ const { handleMcpRoute } = require("./routes/mcp");
 const { handleHistoryRoute } = require("./routes/history");
 const { handleSkillsRoute } = require("./routes/skills");
 const { handleBrowserProxyRoute } = require("./routes/browser_proxy");
+const { handleClientLog } = require("./routes/client_log");
 const { sendJSON } = require("./utils");
 
 async function routeRequest(req, res) {
@@ -149,6 +150,11 @@ async function routeRequest(req, res) {
         // Skills Catalog & Content
         if (reqUrl.startsWith("/api/skills")) {
             return handleSkillsRoute(req, res);
+        }
+
+        // WebUI telemetry (utils/logger.js logEvent)
+        if (req.method === "POST" && reqUrl === "/api/log") {
+            return handleClientLog(req, res);
         }
 
         // Static assets
