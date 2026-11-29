@@ -243,7 +243,20 @@ async function checkWatchesTick() {
             try {
                 const res = await fetch(`/api/task/stdout/${encodeURIComponent(taskId)}`);
                 if (res.status === 404) {
-                    // Task no longer exists (e.g. terminal daemon restarted) — drop the stale watch
+                    // Task no longer exists (e.g. terminal daemon restarted) — fire a notification
+                    // so the user knows something happened, even if we lost the final output
+                    const elapsedSec = (Date.now() - watch.startedAt) / 1000;
+                    const notifyMsg = watch.prompt || watch.endResponse || 
+                        `[Background Task Lost]: Task '${taskId}' (${watch.reason || "background job"}) was interrupted and could not be verified. ` +
+                        `It may have completed or failed while the browser was closed.`;
+                    const badgeInfo = {
+                        taskName: watch.reason || taskId,
+                        taskId,
+                        duration: elapsedSec.toFixed(1),
+                        isTimer: false,
+                        error: "Task was lost (daemon restarted or connection interrupted)"
+                    };
+                    triggerTaskNotificationTurn(chatId, notifyMsg, badgeInfo);
                     continue;
                 }
                 if (res.ok) {
@@ -389,6 +402,22 @@ export function initTaskWatcher() {
     Promise.all(taskWatches.map(async (w) => {
         try {
             const res = await fetch(`/api/task/stdout/${encodeURIComponent(w.taskId)}`);
+            if (res.status === 404) {
+                // Task no longer exists — fire notification so user knows something happened
+                const elapsedSec = (Date.now() - w.startedAt) / 1000;
+                const notifyMsg = w.prompt || w.endResponse || 
+                    `[Background Task Lost]: Task '${w.taskId}' (${w.reason || "background job"}) was interrupted and could not be verified. ` +
+                    `It may have completed or failed while the browser was closed.`;
+                const badgeInfo = {
+                    taskName: w.reason || w.taskId,
+                    taskId: w.taskId,
+                    duration: elapsedSec.toFixed(1),
+                    isTimer: false,
+                    error: "Task was lost (daemon restarted or connection interrupted)"
+                };
+                triggerTaskNotificationTurn(w.chatId, notifyMsg, badgeInfo);
+                return { id: w.id, keep: false };
+            }
             if (!res.ok) return { id: w.id, keep: false };
             const data = await res.json();
             return { id: w.id, keep: Boolean(data && data.running === true) };
