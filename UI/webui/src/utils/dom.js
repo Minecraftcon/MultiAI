@@ -108,6 +108,17 @@ export function formatToolResult(data) {
             return header.length > 0 ? `${header.join("\n")}\n\n${data.content}` : data.content;
         }
 
+        // Image file read: return a description plus the image data_url so the UI can render it
+        // and the model can receive it as a multimodal user message
+        if (data.type === "image" && data.data_url) {
+            const parts = [];
+            if (data.path) parts.push(`path: ${data.path}`);
+            if (data.mime) parts.push(`mime: ${data.mime}`);
+            if (data.human_size) parts.push(`size: ${data.human_size}`);
+            parts.push(`[Image attached: ${data.path || data.name || "image"}]`);
+            return parts.join("\n");
+        }
+
         // Clean, structured format for task / terminal / command results
         if (data.stdout !== undefined || data.stderr !== undefined || data.exit_code !== undefined || data.task_id || data.running !== undefined) {
             const parts = [];

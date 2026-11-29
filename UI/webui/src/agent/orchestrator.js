@@ -805,6 +805,18 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
                         name: toolName,
                         content: formatToolResult(result)
                     });
+                    // If the tool result contains image data (e.g. read_file of an image),
+                    // add a user message with the image_url content block so the model can see it.
+                    // Tool results are role: "tool" with string content — they cannot carry images.
+                    if (result && result.type === "image" && result.data_url) {
+                        session.messages.push({
+                            role: "user",
+                            content: [
+                                { type: "text", text: `[Image from ${toolName}]: ${result.path || "image"}` },
+                                { type: "image_url", image_url: { url: result.data_url } }
+                            ]
+                        });
+                    }
                     state.messages = session.messages;
                     saveStoredChats();
 
