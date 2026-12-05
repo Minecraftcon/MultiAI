@@ -462,19 +462,14 @@ class ChatBoxComponent {
 
         let html = escapeHTML(val);
 
-        // 1. Highlight bracketed entity tokens: [ ... ]
-        html = html.replace(/\[\s*([^\]\n\r]+?)\s*\]/g, (fullMatch) => {
-            return `<mark class="chatbox-entity-token">${fullMatch}</mark>`;
-        });
-
-        // 2. Highlight recognized skills with slash or arrow (> skill-id, /skill-id)
+        // Highlight recognized skills only ([skill-id], /skill-id, >skill-id)
         const skills = (state && state.skills) ? state.skills : ((typeof window !== "undefined" && window.__knownSkills) ? window.__knownSkills : []);
         if (skills && skills.length > 0) {
             for (const skill of skills) {
                 const idEsc = escapeHTML(skill.id).replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
                 const nameEsc = escapeHTML(skill.name || "").replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
                 const variants = nameEsc && nameEsc !== idEsc ? `${idEsc}|${nameEsc}` : idEsc;
-                const regex = new RegExp(`(?:^|(?<=\\s))(?:\\/|&gt;|\\>)\\s*(${variants})(?=\\s|$)`, "gi");
+                const regex = new RegExp(`(?:\\[\\s*(?:${variants})\\s*\\]|(?:^|(?<=\\s))(?:\\/|&gt;|\\>)\\s*(?:${variants})(?=\\s|$))`, "gi");
 
                 html = html.replace(regex, (fullMatch) => {
                     return `<mark class="chatbox-entity-token entity-skill">${fullMatch}</mark>`;

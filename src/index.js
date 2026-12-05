@@ -35,25 +35,30 @@ if (targetWorkspace) {
 }
 
 async function startServer() {
+    console.log(`server: starting (pid ${process.pid}, cwd ${process.cwd()})`);
+
     // 1. Ensure frontend vendor libraries (marked, highlight, katex, lucide, etc.) are present
     try {
-        const vendor = await ensureVendorFiles({ quiet: true });
+        const vendor = await ensureVendorFiles({ quiet: false });
         if (vendor && vendor.downloaded > 0) {
-            console.log(`vendor: cached ${vendor.downloaded} frontend assets`);
+            console.log(`vendor: cached ${vendor.downloaded} assets`);
         }
     } catch (err) {
-        console.warn("[VENDOR] Check error:", err.message);
+        console.warn("vendor: check failed:", err.message);
     }
 
     // 2. Start task daemon child process and setup termination handlers
+    console.log("server: starting task daemon supervisor");
     initSupervisor();
 
     // 3. Start workspace filesystem watcher for live file tree updates
+    console.log("server: starting workspace watcher");
     workspaceWatcher.init();
 
     // 4. Initialize configured Model Context Protocol (MCP) servers
+    console.log("server: initializing mcp servers");
     mcpManager.init().catch(err => {
-        console.warn("[MCP] Initialization error:", err.message);
+        console.warn("mcp: init failed:", err.message);
     });
 
     const appConfig = getConfig();
@@ -68,10 +73,7 @@ async function startServer() {
 
     server.listen(PORT, HOST, () => {
         const hostDisplay = HOST === "0.0.0.0" ? "localhost" : HOST;
-        // A supervisor (start.js) prints its own ready banner; only announce when standalone
-        if (!process.env.MULTIAI_SUPERVISED) {
-            console.log(`server: listening on http://${hostDisplay}:${PORT}`);
-        }
+        console.log(`server: listening http://${hostDisplay}:${PORT}`);
         initConsole({ port: PORT, host: hostDisplay });
 
         // 5. Execute post-start script if configured

@@ -345,10 +345,7 @@ function startTaskServer() {
     }
 
     isStarting = false;
-    // When start.js supervises us it prints the startup block, including the daemon line
-    if (!process.env.MULTIAI_SUPERVISED) {
-        console.log(`daemon: ${engine} (PID ${taskProcess.pid}, profile ${resolvedId}, ipc ${ipcType})`);
-    }
+    console.log(`daemon: ${engine} (pid ${taskProcess.pid}, profile ${resolvedId}, ipc ${ipcType})`);
 
     const logPrefix = engine === "go" ? "GO DAEMON" : "NODE DAEMON";
     // The daemon tags its own stdout lines; forward them instead of stacking prefixes

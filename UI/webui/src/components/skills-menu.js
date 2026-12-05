@@ -89,20 +89,29 @@ export function addActiveSkill(skill) {
  * Renders active skill pills inside #composerModePills.
  */
 export function renderSkillPills() {
-    const pillsContainer = document.getElementById("composerModePills");
-    if (!pillsContainer) return;
+    const mainCol = document.querySelector("#chatboxDock .composer-main-col");
+    const inputWrapper = mainCol?.querySelector(".composer-input-wrapper");
+    if (!mainCol || !inputWrapper) return;
 
-    // Remove existing skill pills
-    pillsContainer.querySelectorAll(".skill-pill").forEach(p => p.remove());
+    let strip = document.getElementById("composerSkillsStrip");
+    if (!strip) {
+        strip = document.createElement("div");
+        strip.id = "composerSkillsStrip";
+        strip.className = "composer-mode-pills composer-skills-strip";
+        strip.style.display = "none";
+        mainCol.insertBefore(strip, inputWrapper);
+    }
+
+    strip.querySelectorAll(".skill-pill").forEach(p => p.remove());
 
     if (activeSkills.length > 0) {
-        pillsContainer.style.display = "flex";
+        strip.style.display = "flex";
 
         for (const skill of activeSkills) {
             const pillEl = document.createElement("div");
             pillEl.className = "composer-mode-pill active skill-pill";
             pillEl.dataset.skillId = skill.id;
-            pillEl.title = `Active Skill: ${skill.name} - ${skill.description} (Click X to remove)`;
+            pillEl.title = `Active Skill: ${skill.name} (Click X to remove)`;
             pillEl.innerHTML = `
                 <span>${escapeHTML(skill.name || skill.id)}</span>
                 <button type="button" class="mode-pill-del" aria-label="Remove skill" title="Remove skill">
@@ -118,14 +127,11 @@ export function renderSkillPills() {
                 });
             }
 
-            pillsContainer.appendChild(pillEl);
+            strip.appendChild(pillEl);
         }
-        renderIcons(pillsContainer);
+        renderIcons(strip);
     } else {
-        // If no other pills exist (e.g. DeepSearch), hide container
-        if (pillsContainer.children.length === 0) {
-            pillsContainer.style.display = "none";
-        }
+        strip.style.display = "none";
     }
 }
 
@@ -176,18 +182,6 @@ export async function openSkillsMenu(query = "") {
 
     isMenuOpen = true;
 
-    const countText = `${filtered.length} skill${filtered.length === 1 ? "" : "s"}`;
-    const headerHtml = `
-        <div class="skills-menu-header">
-            <div class="skills-menu-header-left">
-                <span>Skills (${countText})</span>
-            </div>
-            <div class="skills-menu-header-right">
-                Type to filter · ↑↓ to navigate · Enter to select · Esc to close
-            </div>
-        </div>
-    `;
-
     let itemsHtml = "";
     if (filtered.length === 0) {
         itemsHtml = `<div class="skills-menu-empty">No skills matching "${escapeHTML(query)}"</div>`;
@@ -195,25 +189,21 @@ export async function openSkillsMenu(query = "") {
         itemsHtml = `<div class="skills-menu-list" role="listbox">` +
             filtered.map((s, idx) => {
                 const isSelected = idx === selectedIndex;
-                const badgeLabel = s.source === "workspace" ? "project" : "agent";
                 return `
                     <div class="skills-menu-item ${isSelected ? "is-selected" : ""}" 
                          data-skill-id="${escapeHTML(s.id)}" 
                          data-index="${idx}"
                          role="option" 
                          aria-selected="${isSelected ? "true" : "false"}">
-                        <div class="skills-menu-item-top">
-                            <span class="skills-menu-item-name">${escapeHTML(s.name)}</span>
-                            <span class="skills-menu-item-badge">${badgeLabel}</span>
-                        </div>
-                        <div class="skills-menu-item-desc">${escapeHTML(s.description)}</div>
+                        <i data-lucide="sparkles" class="skills-menu-item-icon"></i>
+                        <span class="skills-menu-item-name">${escapeHTML(s.name)}</span>
                     </div>
                 `;
             }).join("") +
             `</div>`;
     }
 
-    menuContainer.innerHTML = headerHtml + itemsHtml;
+    menuContainer.innerHTML = itemsHtml;
     renderIcons(menuContainer);
 
     // Prevent mousedown on menu from blurring the textarea
@@ -393,12 +383,16 @@ export function chooseSkill(skill) {
 
     addActiveSkill(skill);
 
-    insertInlineEntity({
-        type: "skill",
-        id: skill.id,
-        label: skill.id,
-        data: skill
-    });
+    const input = document.getElementById("input");
+    if (input) {
+        const val = input.value || "";
+        input.value = val.replace(/(?:^|\s)\/[a-zA-Z0-9_-]*$/, "").trimStart();
+        input.focus();
+        if (typeof input.setSelectionRange === "function") {
+            input.setSelectionRange(input.value.length, input.value.length);
+        }
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
 
     setTimeout(() => {
         isSelectingSkill = false;

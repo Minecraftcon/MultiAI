@@ -590,3 +590,11 @@
 
 
 
+
+/* ── Active Skills Strip inside Input Area ── */
+.composer-skills-strip {
+    position: relative;
+    z-index: 65;
+    pointer-events: auto;
+    padding: 0 2px 4px 2px !important;
+}

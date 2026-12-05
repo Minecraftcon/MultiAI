@@ -34,6 +34,7 @@ export const CORE_TOOLS_PROMPT = `
 [TERMINAL EXECUTION]:
 - Foreground: run_task(command: "...", task_name: "...") — automatically continues in the background if taking longer than 10s without an exit code; you receive its task_id and can proceed immediately without waiting.
 - Background: run_task(command: "...", background: true, task_name: "...") — use for servers, builds, or long downloads; conclude your turn after launch.
+- 'command' must be raw shell syntax only — NEVER pass JS/SDK wrappers (e.g. 'tools.run_task(...)').
 
 [TASK MANAGEMENT]:
 - manage_tasks(subcommand: "send_input", task_id: "...", input: "ctrl+c"|"<text>")
@@ -56,8 +57,7 @@ export const CORE_TOOLS_PROMPT = `
 [STORAGE ROUTING ($SCRATCH / $ARTIFACTS)]:
 - $SCRATCH/<file>: temporary scripts, notes, working outputs, benchmarks.
 - $ARTIFACTS/<file>: milestone docs, architecture briefs, compaction snapshots.
-- Paths prefixed '$SCRATCH/' or '$ARTIFACTS/' auto-resolve to the conversation directory.
-- '$SCRATCH_DIR' and '$ARTIFACTS_DIR' are usable as env vars in run_task commands.
+- '$SCRATCH' and '$ARTIFACTS' resolve to the active conversation directories in both file tools and run_task commands.
 - Unprefixed relative paths resolve against the project workspace root.
 
 [FILESYSTEM]:
@@ -80,6 +80,7 @@ export const CORE_TOOLS_PROMPT = `
 - Supported diagram types: flowchart, sequenceDiagram, classDiagram, stateDiagram-v2, erDiagram, gantt, pie, mindmap, timeline, gitGraph, xychart-beta, quadrantChart, sankey-beta. Do NOT use architecture-beta.
 - Code architecture: always modular — single-purpose ES modules; never monolithic files.
 - Bug finding: trace execution path to root cause before applying any fix; never guess.
+- Never repeat the same failing command or tool call; after 2 failures, change approach or stop and report the error.
 `.trim();
 
 export const FOLLOWUP_SYSTEM_PROMPT = `

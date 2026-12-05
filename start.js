@@ -42,7 +42,7 @@ function logWarn(msg) {
 }
 
 function logError(msg) {
-    console.error(`${RED}error: ${msg}${RESET}`);
+    console.error(`error: ${msg}`);
 }
 
 // Aligned "key  value" rows for the few facts worth printing at startup.
@@ -472,11 +472,11 @@ class ProcessSupervisor {
             const cfg = this.serviceConfigs[name];
             this.spawn(name, cfg.cmd, cfg.args, cfg.options);
 
-            for (let i = 0; i < 40; i++) {
+            for (let i = 0; i < 120; i++) {
                 if (await isPortInUse(targetPort, probeHost)) {
                     return true;
                 }
-                await new Promise(r => setTimeout(r, 200));
+                await new Promise(r => setTimeout(r, 250));
             }
             return false;
         } finally {
@@ -771,20 +771,24 @@ async function main() {
     const nodeModulesPath = path.join(rootDir, "node_modules");
     nodeEnv.NODE_PATH = nodeEnv.NODE_PATH ? `${nodeModulesPath}:${nodeEnv.NODE_PATH}` : nodeModulesPath;
 
+    logInfo(`start: launching server on ${host}:${port} (cwd: ${workspaceDir})`);
     supervisor.spawn("Server", process.execPath, ["--watch", serverScript], {
         prefix: false,
         cwd: workspaceDir,
         env: nodeEnv
     });
 
-    // 4. Wait for server readiness
+    // 4. Wait for server readiness (up to 30s)
     let ready = false;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 120; i++) {
         if (await isPortInUse(port, probeHost)) {
             ready = true;
             break;
         }
-        await new Promise(r => setTimeout(r, 200));
+        if (i === 12) {
+            logInfo(`start: waiting for ${probeHost}:${port}`);
+        }
+        await new Promise(r => setTimeout(r, 250));
     }
 
     const url = `http://${displayHost}:${port}`;
@@ -811,7 +815,7 @@ async function main() {
             } catch (_) {}
         }
     } else {
-        logError("server did not start; see the log above");
+        logError(`server did not respond on ${probeHost}:${port} within 30s; see the log above`);
     }
 
     // 5. Start interactive console

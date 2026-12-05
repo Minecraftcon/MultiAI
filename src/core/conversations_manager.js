@@ -250,17 +250,12 @@ function ensureChatWorkspace(chatIdOrDir, dateStrOrMeta) {
     }
 
     const workspacePrompt = [
-        `[SCRATCHPAD, ARTIFACTS & WORKSPACE]:`,
+        `[WORKSPACE PATHS]:`,
         `- Chat ID: ${chatId}`,
         `- Conversation Root: ${chatDir}`,
         `- Scratch ($SCRATCH): ${scratchDir}`,
         `- Artifacts ($ARTIFACTS): ${artifactsDir}`,
-        `- Images: ${imagesDir}`,
-        `- STORAGE GUIDELINES:`,
-        `  1. Write temporary scripts, notes, working logs, and one-off benchmarks to '$SCRATCH/<filename>' (resolves to ${scratchDir}).`,
-        `  2. Write persistent milestone docs, architecture briefs, and state snapshots to '$ARTIFACTS/<filename>' (resolves to ${artifactsDir}).`,
-        `  3. In run_task, reference '$SCRATCH', '$ARTIFACTS', '$SCRATCH_DIR', or '$ARTIFACTS_DIR' directly. Always set a concise 2–4 word task_name for UI command tagging.`,
-        `  4. Unprefixed relative paths resolve against the project workspace root.`
+        `- Images: ${imagesDir}`
     ].join("\n");
 
     return {

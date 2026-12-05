@@ -4,6 +4,9 @@
    ========================================================= */
 
 .skills-menu-container {
+    position: relative;
+    z-index: 70;
+    pointer-events: auto;
     width: min(900px, 100%);
     margin: 0 auto 6px auto;
     background: var(--surface-2, #18181b);
@@ -86,9 +89,10 @@
 
 .skills-menu-item {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 7px 10px;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
     border-radius: 6px;
     background: transparent;
     border: 1px solid transparent;
@@ -231,6 +235,13 @@
     border-radius: 8px !important;
     border-color: var(--border) !important;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--border) !important;
+}
+
+.skills-menu-item-icon {
+    width: 14px;
+    height: 14px;
+    color: var(--text-secondary);
+    flex-shrink: 0;
 }
 
 [data-ui-style="classics"] .skills-menu-item,

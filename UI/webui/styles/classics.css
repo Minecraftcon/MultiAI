@@ -366,11 +366,7 @@
     border-radius: 0 !important;
 }
 
-/* Hide the command label line (redundant with badge detail) */
-[data-ui-style="classics"] .command-output-cmd,
-.ui-style-classics .command-output-cmd {
-    display: none !important;
-}
+/* Keep command visible when expanded */
 
 /* Hide the Terminal chip button */
 [data-ui-style="classics"] .badge-open-pty-btn,
