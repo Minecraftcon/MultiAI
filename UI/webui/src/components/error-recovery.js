@@ -294,9 +294,13 @@ export async function continueFromFailedPoint() {
         }
     }
 
-    // 2. Read the active model from selector (in case user changed it)
+    // 2. Read the active model & provider from selector (in case user changed it)
+    const selectedOpt = modelSelect?.selectedOptions?.[0];
     const currentModel = modelSelect ? modelSelect.value : (session.model || "gemini-2.5-flash");
     session.model = currentModel;
+    if (selectedOpt?.dataset?.provider) {
+        session.provider = selectedOpt.dataset.provider;
+    }
 
     // 3. Clean session messages up to the user turn
     // (runAgent will re-push the user turn cleanly)

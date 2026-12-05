@@ -105,6 +105,26 @@ header::after {
     display: none !important;
 }
 
+.header-chat-title {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 12px;
+    user-select: none;
+    pointer-events: none;
+    letter-spacing: -0.01em;
+}
+
+.header-chat-title:empty {
+    visibility: hidden;
+}
+
 /* ================= MODEL PICKER (MINIMAL & SLEEK) ================= */
 .model-picker {
     position: relative;
@@ -1089,4 +1109,10 @@ html.is-android .desktop-picker-container {
     background: transparent;
     border: 1px solid var(--border);
     border-radius: 3px;
+}
+
+/* ── Global D-Pad / TV Spatial Navigation Focus Ring ── */
+html.dpad-nav :focus {
+    outline: 2px solid var(--accent, #e4e4e7) !important;
+    outline-offset: -2px !important;
 }

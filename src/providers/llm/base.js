@@ -85,7 +85,7 @@ class BaseProvider {
                         for (const item of pendingToolImages) {
                             userParts.push({
                                 type: "text",
-                                text: `[Visual preview of ${item.path}]:`
+                                text: `<system-context type="tool-image">${item.path}</system-context>`
                             });
                             userParts.push({
                                 type: "image_url",
@@ -140,7 +140,7 @@ class BaseProvider {
                     const contentStr = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
                     validated.push({
                         role: "user",
-                        content: `[Previous Action Output (${toolName})]:\n${contentStr}`
+                        content: `<system-context type="prior-tool-output" tool="${toolName}">\n${contentStr}\n</system-context>`
                     });
                 }
                 continue;
@@ -244,9 +244,7 @@ class BaseProvider {
                                 type: "function",
                                 function: {
                                     name: String(tc.function?.name || ""),
-                                    arguments: typeof tc.function?.arguments === "string"
-                                        ? tc.function.arguments
-                                        : JSON.stringify(tc.function?.arguments || {})
+                                    arguments: this.ensureValidJsonObjectString(tc.function?.arguments)
                                 }
                             };
                             const sig = tc.thoughtSignature || tc.thought_signature || tc.function?.thoughtSignature || tc.function?.thought_signature;
@@ -321,9 +319,7 @@ class BaseProvider {
                     type: "function",
                     function: {
                         name: String(tc.function?.name || ""),
-                        arguments: typeof tc.function?.arguments === "string"
-                            ? tc.function.arguments
-                            : JSON.stringify(tc.function?.arguments || {})
+                        arguments: this.ensureValidJsonObjectString(tc.function?.arguments)
                     }
                 };
                 const sig = tc.thoughtSignature || tc.thought_signature || tc.function?.thoughtSignature || tc.function?.thought_signature;
@@ -335,6 +331,33 @@ class BaseProvider {
         }
 
         return out;
+    }
+
+    /**
+     * Guarantees tool_calls[].function.arguments is always a valid JSON object string.
+     */
+    ensureValidJsonObjectString(raw) {
+        if (raw && typeof raw === "object") {
+            return JSON.stringify(raw);
+        }
+        const str = typeof raw === "string" ? raw.trim() : "";
+        if (!str) return "{}";
+        try {
+            const parsed = JSON.parse(str);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                return str;
+            }
+            return JSON.stringify({ value: parsed });
+        } catch (_) {
+            try {
+                const repaired = str.replace(/,\s*([}\]])/g, "$1");
+                const parsed = JSON.parse(repaired);
+                if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                    return repaired;
+                }
+            } catch (_) {}
+            return JSON.stringify({ _raw_invalid_args: str });
+        }
     }
 
     getHeaders(apiKey, options = {}) {

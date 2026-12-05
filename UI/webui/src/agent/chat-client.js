@@ -357,8 +357,20 @@ export async function callChatModel(messages, { model, provider: explicitProvide
                         disarmWatchdog();
                         break;
                     }
+                    let parsed = null;
                     try {
-                        const parsed = JSON.parse(dataStr);
+                        parsed = JSON.parse(dataStr);
+                    } catch (_) {
+                        continue;
+                    }
+                    if (parsed?.error) {
+                        disarmWatchdog();
+                        const err = new Error(parsed.error.message || (typeof parsed.error === "string" ? parsed.error : "Upstream provider error"));
+                        err.statusCode = parsed.error.status || parsed.error.code || 500;
+                        err.isProviderError = true;
+                        throw err;
+                    }
+                    try {
                         const choice = parsed.choices?.[0] || parsed;
                         const delta = choice?.delta || choice;
                         if (!delta) continue;
@@ -495,6 +507,9 @@ export async function callChatModel(messages, { model, provider: explicitProvide
             }
         } catch (streamErr) {
             disarmWatchdog();
+            if (streamErr?.isProviderError) {
+                throw streamErr;
+            }
             const finalContent = accumulatedReasoning
                 ? `<think>\n${accumulatedReasoning}\n</think>\n\n${accumulatedContent}`.trim()
                 : accumulatedContent;

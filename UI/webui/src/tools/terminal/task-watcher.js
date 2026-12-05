@@ -16,6 +16,62 @@ import { cleanTerminalScreen } from "./term-emulator.js";
 const STORAGE_KEY = "multiai_active_task_watches";
 let watcherInterval = null;
 let turnRunnerFn = null;
+const pendingNotifications = new Map(); // chatId -> Array<{ text, badgeInfo, queuedAt }>
+
+export function drainPendingNotifications(chatId) {
+    if (!chatId) return [];
+    const items = pendingNotifications.get(chatId) || [];
+    pendingNotifications.delete(chatId);
+    return items;
+}
+
+function wrapSystemNotification(event, attrs = {}, body = "") {
+    const attrStr = Object.entries({ source: "runtime", event, ...attrs })
+        .filter(([, v]) => v !== null && v !== undefined && v !== "")
+        .map(([k, v]) => `${k}="${String(v).replace(/"/g, "'")}"`)
+        .join(" ");
+    return `<system-notification ${attrStr}>\n${body}\n</system-notification>`;
+}
+
+export function formatGroupedNotification(items) {
+    if (!items || items.length === 0) return null;
+    if (items.length === 1) {
+        return { text: items[0].text, badgeInfo: items[0].badgeInfo || {} };
+    }
+    const text = `<system-notification source="runtime" event="batch" count="${items.length}">\n` +
+        items.map((it, idx) => `<!-- item ${idx + 1} -->\n${it.text}`).join("\n\n") +
+        `\n</system-notification>`;
+    const badgeInfo = {
+        taskName: `${items.length} notifications`,
+        taskId: null,
+        duration: 0,
+        isTimer: items.every(i => Boolean(i.badgeInfo?.isTimer))
+    };
+    return { text, badgeInfo };
+}
+
+export function flushPendingNotifications(chatId) {
+    if (!chatId || !state.chatSessions?.[chatId] || !turnRunnerFn) return;
+    if (state.activeGenerations[chatId]?.isGenerating) return;
+    const pending = drainPendingNotifications(chatId);
+    if (pending.length === 0) return;
+    const grouped = formatGroupedNotification(pending);
+    if (grouped) {
+        triggerTaskNotificationTurn(chatId, grouped.text, grouped.badgeInfo);
+    }
+}
+
+function formatWallClock(ms) {
+    return new Date(ms || Date.now()).toLocaleString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true
+    });
+}
 
 function matchField(expr, val, min, max) {
     if (!expr || expr === "*") return true;
@@ -150,10 +206,26 @@ export function watchBackgroundTask({
 export async function triggerTaskNotificationTurn(chatId, notificationText, badgeInfo = {}) {
     if (!chatId || !state.chatSessions[chatId] || !turnRunnerFn) return;
 
-    // If generation is already active on this chat, retry shortly
+    // If generation is already active on this chat, queue it for the next round (or grouped flush when idle)
     if (state.activeGenerations[chatId]?.isGenerating) {
-        setTimeout(() => triggerTaskNotificationTurn(chatId, notificationText, badgeInfo), 2000);
+        const list = pendingNotifications.get(chatId) || [];
+        const isDup = badgeInfo?.taskId
+            ? list.some(it => it.badgeInfo?.taskId === badgeInfo.taskId && it.text === notificationText)
+            : list.some(it => it.text === notificationText);
+        if (!isDup) {
+            list.push({ text: notificationText, badgeInfo, queuedAt: Date.now() });
+            pendingNotifications.set(chatId, list);
+        }
         return;
+    }
+
+    // Group any already-queued notifications with this one into a single turn
+    const queued = drainPendingNotifications(chatId);
+    if (queued.length > 0) {
+        queued.push({ text: notificationText, badgeInfo, queuedAt: Date.now() });
+        const grouped = formatGroupedNotification(queued);
+        notificationText = grouped.text;
+        badgeInfo = grouped.badgeInfo;
     }
 
     state.activeGenerations[chatId] = {
@@ -188,6 +260,7 @@ export async function triggerTaskNotificationTurn(chatId, notificationText, badg
             delete state.activeGenerations[chatId];
         }
         updateSendButtonState(false);
+        setTimeout(() => flushPendingNotifications(chatId), 50);
     }
 }
 
@@ -205,6 +278,13 @@ async function checkWatchesTick() {
     }
 
     const remainingWatches = [];
+    const tickNotifications = new Map(); // chatId -> Array<{ text, badgeInfo }>
+    const queueTickNotification = (cid, text, badgeInfo) => {
+        if (!cid) return;
+        const arr = tickNotifications.get(cid) || [];
+        arr.push({ text, badgeInfo });
+        tickNotifications.set(cid, arr);
+    };
 
     for (const watch of watches) {
         const { chatId, taskId, time, startedAt, endResponse, reason } = watch;
@@ -221,14 +301,19 @@ async function checkWatchesTick() {
                 watch.lastFiredMinute = currentMinuteKey;
                 watch.iterationCount = (watch.iterationCount || 0) + 1;
                 const iterationInfo = watch.maxIterations ? ` (${watch.iterationCount}/${watch.maxIterations})` : ` (#${watch.iterationCount})`;
-                let notifyMsg = watch.prompt || watch.endResponse || `[Recurring Cron Trigger]: Cron '${watch.cronExpression}' triggered${iterationInfo}.`;
+                const rawCron = watch.prompt || watch.endResponse || `Cron '${watch.cronExpression}' triggered${iterationInfo}.`;
+                const notifyMsg = wrapSystemNotification("cron_triggered", {
+                    cron: watch.cronExpression,
+                    iteration: watch.iterationCount,
+                    triggered_at: formatWallClock(Date.now())
+                }, rawCron);
                 const badgeInfo = {
                     taskName: `Cron: ${watch.cronExpression}`,
                     taskId: null,
                     duration: 0,
                     isTimer: true
                 };
-                triggerTaskNotificationTurn(chatId, notifyMsg, badgeInfo);
+                queueTickNotification(chatId, notifyMsg, badgeInfo);
 
                 if (watch.maxIterations && watch.iterationCount >= watch.maxIterations) {
                     continue; // Reached max iterations, stop
@@ -246,9 +331,14 @@ async function checkWatchesTick() {
                     // Task no longer exists (e.g. terminal daemon restarted) — fire a notification
                     // so the user knows something happened, even if we lost the final output
                     const elapsedSec = (Date.now() - watch.startedAt) / 1000;
-                    const notifyMsg = watch.prompt || watch.endResponse || 
-                        `[Background Task Lost]: Task '${taskId}' (${watch.reason || "background job"}) was interrupted and could not be verified. ` +
+                    const rawLost = watch.prompt || watch.endResponse ||
+                        `Task '${taskId}' (${watch.reason || "background job"}) was interrupted and could not be verified. ` +
                         `It may have completed or failed while the browser was closed.`;
+                    const notifyMsg = wrapSystemNotification("task_lost", {
+                        task_id: taskId,
+                        started_at: formatWallClock(watch.startedAt),
+                        ended_at: formatWallClock(Date.now())
+                    }, rawLost);
                     const badgeInfo = {
                         taskName: watch.reason || taskId,
                         taskId,
@@ -256,7 +346,7 @@ async function checkWatchesTick() {
                         isTimer: false,
                         error: "Task was lost (daemon restarted or connection interrupted)"
                     };
-                    triggerTaskNotificationTurn(chatId, notifyMsg, badgeInfo);
+                    queueTickNotification(chatId, notifyMsg, badgeInfo);
                     continue;
                 }
                 if (res.ok) {
@@ -274,11 +364,18 @@ async function checkWatchesTick() {
                             continue;
                         }
 
-                        let notifyMsg = watch.prompt || watch.endResponse || `[Background Task Notification]: Task '${taskId}' (${reason || "background job"}) completed with exit code ${exitCode} after ${duration}s.`;
+                        let rawBody = watch.prompt || watch.endResponse || `Task '${taskId}' (${reason || "background job"}) completed with exit code ${exitCode} after ${duration}s.`;
                         if (!watch.prompt) {
-                            if (stdout) notifyMsg += `\n\nStandard Output:\n\`\`\`\n${stdout.slice(0, 3000)}\n\`\`\``;
-                            if (stderr) notifyMsg += `\n\nStandard Error:\n\`\`\`\n${stderr.slice(0, 1500)}\n\`\`\``;
+                            if (stdout) rawBody += `\n\nStandard Output:\n\`\`\`\n${stdout.slice(0, 3000)}\n\`\`\``;
+                            if (stderr) rawBody += `\n\nStandard Error:\n\`\`\`\n${stderr.slice(0, 1500)}\n\`\`\``;
                         }
+                        const notifyMsg = wrapSystemNotification("task_completed", {
+                            task_id: taskId,
+                            exit_code: exitCode,
+                            duration: `${duration}s`,
+                            started_at: formatWallClock(watch.startedAt),
+                            ended_at: formatWallClock(Date.now())
+                        }, rawBody);
 
                         const taskName = reason || taskId;
                         const badgeInfo = {
@@ -291,7 +388,7 @@ async function checkWatchesTick() {
                             stderr
                         };
 
-                        triggerTaskNotificationTurn(chatId, notifyMsg, badgeInfo);
+                        queueTickNotification(chatId, notifyMsg, badgeInfo);
                         continue;
                     }
                 }
@@ -299,7 +396,13 @@ async function checkWatchesTick() {
 
             // If a timeout was set and has elapsed while task is still running
             if (time > 0 && elapsedSec >= time) {
-                let notifyMsg = watch.prompt || watch.endResponse || `[Background Task Timeout]: Monitored task '${taskId}' (${reason || "background job"}) has reached its observation limit of ${time}s and is still running in the background.`;
+                const rawTimeout = watch.prompt || watch.endResponse || `Monitored task '${taskId}' (${reason || "background job"}) has reached its observation limit of ${time}s and is still running in the background.`;
+                const notifyMsg = wrapSystemNotification("task_timeout", {
+                    task_id: taskId,
+                    duration: `${time}s`,
+                    started_at: formatWallClock(watch.startedAt),
+                    ended_at: formatWallClock(Date.now())
+                }, rawTimeout);
                 const taskName = reason || taskId;
                 const badgeInfo = {
                     taskName,
@@ -307,13 +410,19 @@ async function checkWatchesTick() {
                     duration: time,
                     isTimer: true
                 };
-                triggerTaskNotificationTurn(chatId, notifyMsg, badgeInfo);
+                queueTickNotification(chatId, notifyMsg, badgeInfo);
                 continue;
             }
         } else {
             // Pure timer
             if (elapsedSec >= time) {
-                let notifyMsg = watch.prompt || watch.endResponse || `[Timer Notification]: Scheduled timer (${time}s${reason ? ` for ${reason}` : ""}) has completed.`;
+                const rawTimer = watch.prompt || watch.endResponse || `Scheduled timer (${time}s${reason ? ` for ${reason}` : ""}) has completed.`;
+                const notifyMsg = wrapSystemNotification("timer_completed", {
+                    duration: `${time}s`,
+                    reason: reason || "",
+                    started_at: formatWallClock(watch.startedAt),
+                    ended_at: formatWallClock(Date.now())
+                }, rawTimer);
                 const taskName = reason || (taskId ? `task ${taskId}` : "Schedule timer");
                 const badgeInfo = {
                     taskName,
@@ -321,7 +430,7 @@ async function checkWatchesTick() {
                     duration: time,
                     isTimer: true
                 };
-                triggerTaskNotificationTurn(chatId, notifyMsg, badgeInfo);
+                queueTickNotification(chatId, notifyMsg, badgeInfo);
                 continue;
             }
         }
@@ -331,6 +440,13 @@ async function checkWatchesTick() {
     }
 
     saveActiveWatches(remainingWatches);
+
+    for (const [cid, items] of tickNotifications.entries()) {
+        const grouped = formatGroupedNotification(items);
+        if (grouped) {
+            triggerTaskNotificationTurn(cid, grouped.text, grouped.badgeInfo);
+        }
+    }
     try {
         document.dispatchEvent(new CustomEvent("runningTasksUpdated"));
     } catch (_) {}

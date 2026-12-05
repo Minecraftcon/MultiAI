@@ -81,6 +81,7 @@ export const CORE_TOOLS_PROMPT = `
 - Code architecture: always modular — single-purpose ES modules; never monolithic files.
 - Bug finding: trace execution path to root cause before applying any fix; never guess.
 - Never repeat the same failing command or tool call; after 2 failures, change approach or stop and report the error.
+- Runtime envelopes: <system-notification> and <system-context> blocks are automated harness events sent directly to YOU (the model) by the MultiAI runtime — they are NOT from the user, NOT user messages, and NOT seen by the user as input. Never attribute them to the user.
 `.trim();
 
 export const FOLLOWUP_SYSTEM_PROMPT = `

@@ -151,7 +151,7 @@ export function onToolStart(name, args, badgeEl) {
     }
 
     if (name === "schedule") {
-        const cooldown = Math.max(0.1, parseFloat(args.time ?? args.sleep_time ?? args.seconds ?? 5) || 5);
+        const cooldown = Math.max(0.1, parseFloat(args.DurationSeconds ?? args.duration_seconds ?? args.time ?? args.sleep_time ?? args.seconds ?? 5) || 5);
         const ringBar = badgeEl.querySelector(".timer-ring-bar");
         if (ringBar) {
             ringBar.style.transition = "none";
@@ -302,8 +302,16 @@ export function onToolComplete(name, args, badgeEl, data, options = {}) {
             if (data.status === "scheduled_detached" || data.detached) {
                 if (labelEl) labelEl.textContent = "Detached to background";
                 const taskDesc = (data.task_id || args.task) ? ` for ${data.task_id || args.task}` : "";
-                const elapsed = data.time || args.time || args.seconds || 60;
+                const elapsed = data.DurationSeconds ?? data.time ?? args.DurationSeconds ?? args.duration_seconds ?? args.time ?? args.seconds ?? 60;
                 if (queryEl) queryEl.textContent = `${elapsed}s supervisor watch${taskDesc}`;
+            } else if (data.status === "scheduled_timer") {
+                if (labelEl) labelEl.textContent = "Scheduled timer";
+                const taskDesc = (data.task_id || args.task) ? ` for ${data.task_id || args.task}` : "";
+                const dur = data.DurationSeconds ?? args.DurationSeconds ?? args.duration_seconds ?? args.time ?? args.seconds ?? 5;
+                if (queryEl) queryEl.textContent = `${dur}s timer scheduled${taskDesc}`;
+            } else if (data.status === "scheduled_cron") {
+                if (labelEl) labelEl.textContent = "Scheduled cron";
+                if (queryEl) queryEl.textContent = data.CronExpression || args.CronExpression || "recurring schedule";
             } else if (data.status === "task_completed") {
                 if (labelEl) labelEl.textContent = "Task completed";
                 if (queryEl) queryEl.textContent = `${data.task_id || args.task || "task"} exited in ${data.elapsed_seconds}s (code: ${data.exit_code ?? 0})`;
@@ -313,7 +321,7 @@ export function onToolComplete(name, args, badgeEl, data, options = {}) {
             } else {
                 if (labelEl) labelEl.textContent = name === "schedule" ? "Scheduled timer" : "Timer hit";
                 const taskDesc = args.task ? ` for ${args.task}` : "";
-                const elapsed = data.elapsed_seconds ?? args.time ?? args.seconds ?? 5;
+                const elapsed = data.elapsed_seconds ?? data.DurationSeconds ?? args.DurationSeconds ?? args.duration_seconds ?? args.time ?? args.seconds ?? 5;
                 if (queryEl) queryEl.textContent = `${elapsed}s cooldown completed${taskDesc}`;
             }
         } else if ((name === "run_task" || name === "run_command") && data) {
@@ -692,6 +700,12 @@ export function onToolComplete(name, args, badgeEl, data, options = {}) {
                     outText += `exit_code: ${data.exit_code}\n`;
                 }
                 outText += `ran_for: ${data.ran_for || data.elapsed_seconds || "1.0"}s\n`;
+                if (data.started_at) {
+                    outText += `started_at: ${data.started_at}\n`;
+                }
+                if (!isRunning && data.ended_at) {
+                    outText += `ended_at: ${data.ended_at}\n`;
+                }
                 if (data.scratch_log_path) {
                     outText += `sys: ${isLarge ? "output has been saved to" : "log saved to"} ${data.scratch_log_path}\n`;
                 } else if (isLarge) {
@@ -810,7 +824,8 @@ export function onToolComplete(name, args, badgeEl, data, options = {}) {
                     outText = JSON.stringify(data, null, 2);
                 }
             } else if (name === "schedule") {
-                outText = `[Schedule Result: ${data.status || "completed"}] Elapsed: ${data.elapsed_seconds ?? args.time ?? args.seconds ?? 0}s${data.exit_code !== undefined ? ` (Exit code: ${data.exit_code})` : ""}`;
+                const dur = data.elapsed_seconds ?? data.DurationSeconds ?? args.DurationSeconds ?? args.duration_seconds ?? args.time ?? args.seconds ?? 0;
+                outText = data.message || `[Schedule Result: ${data.status || "completed"}] Duration: ${dur}s${data.exit_code !== undefined ? ` (Exit code: ${data.exit_code})` : ""}`;
                 if (data.reason) outText += `\nReason: ${data.reason}`;
                 if (data.task_id || args.task) outText += `\nTask: ${data.task_id || args.task}`;
                 if (data.end_response) outText += `\nEnd Response: ${data.end_response}`;

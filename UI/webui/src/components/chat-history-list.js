@@ -36,9 +36,23 @@ export const _chatItemCache = new Map(); // chatId -> { title, dateStr, isActive
 export let activeMenuChatId = null;
 
 /**
+ * Updates the centered chat title in the top header bar.
+ */
+export function updateHeaderChatTitle() {
+    const el = document.getElementById("headerChatTitle");
+    if (!el) return;
+    const session = state.currentChatId ? state.chatSessions?.[state.currentChatId] : null;
+    const title = session?.title || "";
+    if (el.textContent !== title) {
+        el.textContent = title;
+    }
+}
+
+/**
  * Renders the list of conversations with keyed-diff patching.
  */
 export function renderChatList(filterQuery = "") {
+    updateHeaderChatTitle();
     if (state.appMode === "build") {
         renderProjectList(filterQuery);
         return;

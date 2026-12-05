@@ -158,8 +158,18 @@ async function handleTaskRoute(req, res) {
                         return sendJSON(res, proxyRes.statusCode, json);
                     }
 
-                    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+                    const nowMs = Date.now();
+                    const elapsed = ((nowMs - startTime) / 1000).toFixed(1);
                     json.ran_for = json.elapsed_seconds ? String(json.elapsed_seconds) : elapsed;
+                    const fmtWall = (ms) => new Date(ms).toLocaleString("en-US", {
+                        year: "numeric", month: "short", day: "numeric",
+                        hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true
+                    });
+                    const rawStartMs = json.start_time ? (json.start_time > 1e11 ? json.start_time : json.start_time * 1000) : startTime;
+                    json.started_at = fmtWall(rawStartMs);
+                    if (!json.running) {
+                        json.ended_at = fmtWall(nowMs);
+                    }
 
                     let extractedTaskId = "";
                     if (urlParts.startsWith("/api/task/stdout/")) {

@@ -31,6 +31,7 @@ import { initTerminalDrawer } from "./components/terminal-drawer.js";
 import { initRightPanel } from "./components/right-panel.js";
 import { initElementInspector } from "./components/element-inspector.js";
 import { initHistoryEditor } from "./components/history-editor.js";
+import { initDpadNav } from "./utils/dpad-nav.js";
 
 async function initChatSessions() {
     loadStoredChats();
@@ -119,6 +120,7 @@ async function bootstrap() {
     initRightPanel();
     initElementInspector();
     initHistoryEditor();
+    initDpadNav();
 
     await initConfig();
     if (state.config?.Tools?.EnableMcp !== false) {

@@ -421,7 +421,7 @@ class OpenCodeProvider extends BaseProvider {
 
         const headers = {
             "Content-Type": "application/json",
-            "User-Agent": "opencode/2.2.5",
+            "User-Agent": "opencode/2.3.2",
             "x-opencode-client": "cli",
             "x-opencode-project": "global",
             "x-opencode-session": sessionId,
@@ -978,7 +978,13 @@ class OpenCodeProvider extends BaseProvider {
                                     return;
                                 } else if (evt.type === "session.step.failed" || evt.type === "session.execution.failed") {
                                     const errMsg = evt.data?.error?.message || "Execution failed";
-                                    writeDelta({ content: `\n[OpenCode error: ${errMsg}]` }, "stop");
+                                    const errStatus = evt.data?.error?.status || (errMsg.toLowerCase().includes("limit") ? 429 : 500);
+                                    if (res && !res.writableEnded && !res.destroyed) {
+                                        try {
+                                            res.write(`data: ${JSON.stringify({ error: { message: errMsg, status: errStatus, type: evt.data?.error?.type || "opencode_error" } })}\n\n`);
+                                            if (typeof res.flush === "function") res.flush();
+                                        } catch (_) {}
+                                    }
                                     finishStream();
                                     return;
                                 }
@@ -1162,6 +1168,23 @@ class OpenCodeProvider extends BaseProvider {
             }
 
             let stdoutBuf = "";
+            let stderrBuf = "";
+            let emittedAny = false;
+            let emittedError = false;
+
+            const emitSseError = (errMsg, status = 500, type = "opencode_error") => {
+                if (emittedError || !res || res.writableEnded || res.destroyed) return;
+                emittedError = true;
+                try {
+                    res.write(`data: ${JSON.stringify({ error: { message: errMsg, status, type } })}\n\n`);
+                    if (typeof res.flush === "function") res.flush();
+                } catch (_) {}
+            };
+
+            child.stderr.on("data", chunk => {
+                stderrBuf += chunk.toString("utf8");
+            });
+
             child.stdout.on("data", chunk => {
                 stdoutBuf += chunk.toString("utf8");
                 const lines = stdoutBuf.split("\n");
@@ -1173,10 +1196,13 @@ class OpenCodeProvider extends BaseProvider {
                     try {
                         const parsed = JSON.parse(trimmed);
                         if (parsed.type === "reasoning" && parsed.part?.text) {
+                            emittedAny = true;
                             writeDelta({ reasoning_content: parsed.part.text });
                         } else if (parsed.type === "text" && parsed.part?.text) {
+                            emittedAny = true;
                             writeDelta({ content: parsed.part.text });
                         } else if (parsed.type === "tool_use" && parsed.part) {
+                            emittedAny = true;
                             const tc = mapOpenCodeSentinelToolCall(parsed.part);
                             writeDelta({
                                 tool_calls: [{
@@ -1189,12 +1215,20 @@ class OpenCodeProvider extends BaseProvider {
                                     }
                                 }]
                             }, "tool_calls");
+                        } else if (parsed.type === "error" && parsed.error) {
+                            const errMsg = parsed.error.message || parsed.error.type || "OpenCode error";
+                            const errStatus = parsed.error.status || 500;
+                            const errType = parsed.error.type || "opencode_error";
+                            emitSseError(errMsg, errStatus, errType);
                         }
                     } catch (_) {}
                 }
             });
 
-            child.on("close", () => {
+            child.on("close", (code) => {
+                if (!emittedAny && !emittedError && (code !== 0 || stderrBuf.trim())) {
+                    emitSseError(stderrBuf.trim() || `OpenCode CLI exited with code ${code}`, 502);
+                }
                 if (res && !res.writableEnded && !res.destroyed) {
                     try {
                         res.write("data: [DONE]\n\n");

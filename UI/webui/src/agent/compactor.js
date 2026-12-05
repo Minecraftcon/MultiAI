@@ -291,7 +291,7 @@ export function compileWorkingMessages(session) {
 
             bridgeUserMsg = {
                 role: "user",
-                content: `[ACTIVE EXECUTION CONTINUATION]\nOriginal user instruction: "${originalPromptText.slice(0, 1000)}"\n\nPlease continue executing the task seamlessly based on the context briefing above.`
+                content: `<system-context type="compaction-bridge">\nOriginal user instruction: "${originalPromptText.slice(0, 1000)}"\nContinue executing the task seamlessly based on the context briefing above.\n</system-context>`
             };
         }
     }
@@ -320,7 +320,7 @@ export function compileWorkingMessages(session) {
                 const contentStr = typeof turn.content === "string" ? turn.content : JSON.stringify(turn.content);
                 sanitizedTurns.push({
                     role: "user",
-                    content: `[Previous Action Output (${toolName})]:\n${contentStr}`
+                    content: `<system-context type="prior-tool-output" tool="${toolName}">\n${contentStr}\n</system-context>`
                 });
             }
             continue;

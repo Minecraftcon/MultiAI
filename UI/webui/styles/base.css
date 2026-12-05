@@ -18,7 +18,9 @@ html, body {
     height: 100%;
     background: var(--bg);
     overscroll-behavior: none;
+    overscroll-behavior-x: none;
     overflow: hidden;
+    overflow-x: hidden;
     touch-action: pan-y;
     -webkit-text-size-adjust: 100%;
 }

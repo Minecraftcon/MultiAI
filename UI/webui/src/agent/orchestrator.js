@@ -4,8 +4,8 @@ import { logEvent } from "../utils/logger.js";
 import { extractText, formatToolResult, extractChatTitleAndContent } from "../utils/dom.js";
 import { isSystemNotice } from "../utils/turns.js";
 import { tools, getActiveToolSchemas, executeTool, onToolStart, onToolComplete, onToolError, hasTool, McpActiveTools } from "../tools/index.js";
-import { registerAgentRunner } from "../tools/terminal/task-watcher.js";
-import { addToolBadge, addThoughtTrace, clearAIStream, updateAIStream, finalizeStopped, finalizeStalled } from "../components/chat-ui.js";
+import { registerAgentRunner, drainPendingNotifications, formatGroupedNotification, flushPendingNotifications } from "../tools/terminal/task-watcher.js";
+import { addToolBadge, addThoughtTrace, addWakeupBadge, clearAIStream, updateAIStream, finalizeStopped, finalizeStalled } from "../components/chat-ui.js";
 import { updateStreamingToolBadge, syncToolBadgeArgs } from "../components/chat-tool-badges.js";
 import { saveStoredChats } from "../services/storage.js";
 import { renderChatList } from "../components/side-panel.js";
@@ -140,7 +140,9 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
     } catch (_) {}
 
     const selectedModel = session.model || (modelSelect ? modelSelect.value : "gemini-2.5-flash");
-    const effectiveProvider = session.provider || (modelSelect?.value === selectedModel ? modelSelect?.selectedOptions?.[0]?.dataset?.provider : undefined);
+    const effectiveProvider = (modelSelect?.value === selectedModel && modelSelect?.selectedOptions?.[0]?.dataset?.provider)
+        ? modelSelect.selectedOptions[0].dataset.provider
+        : session.provider;
     let overallStartTime = Date.now();
     let hasRunTools = false;
     let emptyRetryUsed = false;
@@ -240,6 +242,27 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
                 if (genState.abortRequested) {
                     finalizeStopped(currentAIMessage, overallStartTime, hasRunTools);
                     return;
+                }
+                if (round > 0) {
+                    const pending = drainPendingNotifications(chatId);
+                    if (pending.length > 0) {
+                        const grouped = formatGroupedNotification(pending);
+                        if (grouped) {
+                            const lastMsg = session.messages[session.messages.length - 1];
+                            if (lastMsg && lastMsg.role === "tool") {
+                                lastMsg.content = `${lastMsg.content}\n\n${grouped.text}`;
+                            } else {
+                                ephemeralServerDirective = {
+                                    scope: "background_notifications",
+                                    priority: "high",
+                                    instruction: grouped.text
+                                };
+                            }
+                            if (currentAIMessage) {
+                                addWakeupBadge(currentAIMessage, grouped.badgeInfo);
+                            }
+                        }
+                    }
                 }
                 const workingMessages = compileWorkingMessages(session);
                 const directivesToInclude = [];
@@ -584,6 +607,7 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
                 session.updatedAt = Date.now();
                 state.messages = session.messages;
                 saveStoredChats();
+                setTimeout(() => flushPendingNotifications(chatId), 50);
                 return;
             }
 
@@ -812,7 +836,7 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
                         session.messages.push({
                             role: "user",
                             content: [
-                                { type: "text", text: `[Image from ${toolName}]: ${result.path || "image"}` },
+                                { type: "text", text: `<system-context type="tool-image" tool="${toolName}">${result.path || "image"}</system-context>` },
                                 { type: "image_url", image_url: { url: result.data_url } }
                             ]
                         });
