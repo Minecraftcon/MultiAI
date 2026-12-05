@@ -600,10 +600,12 @@ class ChatBoxComponent {
             : (efforts.includes("medium") ? "medium" : efforts[0]);
         const active = (saved && efforts.includes(saved)) ? saved : fallback;
 
+        const formatted = active.charAt(0).toUpperCase() + active.slice(1);
         btn.dataset.effort = active;
         btn.dataset.efforts = JSON.stringify(efforts);
         btn.style.display = "inline-flex";
-        label.textContent = `Reason: ${active.charAt(0).toUpperCase() + active.slice(1)}`;
+        btn.title = `Reasoning Effort: ${formatted}`;
+        label.textContent = formatted;
     }
 
     setReasoningEffort(effort) {
@@ -613,8 +615,10 @@ class ChatBoxComponent {
         const opt = modelSelect?.selectedOptions?.[0];
         if (!btn || !label || !opt || opt.dataset.reasoningControl !== "true") return;
 
+        const formatted = effort.charAt(0).toUpperCase() + effort.slice(1);
         btn.dataset.effort = effort;
-        label.textContent = `Reason: ${effort.charAt(0).toUpperCase() + effort.slice(1)}`;
+        btn.title = `Reasoning Effort: ${formatted}`;
+        label.textContent = formatted;
         try {
             localStorage.setItem(`multiai_reasoning_${opt.value}`, effort);
         } catch (_) {}

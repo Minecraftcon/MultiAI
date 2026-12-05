@@ -146,7 +146,10 @@
     font-family: inherit;
     cursor: pointer;
     user-select: none;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: min(240px, 45vw);
+    -webkit-tap-highlight-color: transparent;
     transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
 }
 
@@ -200,8 +203,9 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    flex: 1;
     min-width: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
 
 .composer-toolbar-right {
@@ -615,6 +619,9 @@
     font-family: inherit;
     cursor: pointer;
     user-select: none;
+    flex-shrink: 0;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
 }
 
@@ -626,4 +633,29 @@
 
 .chatbox-reasoning-btn:active {
     transform: scale(0.97);
+}
+
+@media (max-width: 640px) {
+    .composer-toolbar {
+        gap: 6px;
+    }
+    .composer-toolbar-left {
+        gap: 5px;
+    }
+    .attach-btn {
+        flex-shrink: 0;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .composer-send-btn {
+        -webkit-tap-highlight-color: transparent;
+    }
+    .chatbox-model-btn {
+        max-width: none;
+        padding: 0 8px !important;
+        font-size: 11.5px !important;
+    }
+    .chatbox-reasoning-btn {
+        padding: 0 8px !important;
+        font-size: 11.5px !important;
+    }
 }
