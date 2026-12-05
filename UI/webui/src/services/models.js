@@ -109,6 +109,13 @@ export async function loadAvailableModels() {
                 opt.textContent = model.name + (model.supports_vision ? " [Vision]" : "");
                 opt.dataset.provider = provider.id;
                 opt.dataset.vision = model.supports_vision ? "true" : "false";
+                opt.dataset.reasoningControl = model.reasoning_control ? "true" : "false";
+                if (Array.isArray(model.reasoning_efforts) && model.reasoning_efforts.length > 0) {
+                    opt.dataset.reasoningEfforts = JSON.stringify(model.reasoning_efforts);
+                }
+                if (model.default_reasoning_effort) {
+                    opt.dataset.defaultReasoningEffort = model.default_reasoning_effort;
+                }
                 if (model.default && !defaultModelId) {
                     defaultModelId = model.id;
                 }

@@ -269,6 +269,13 @@ export async function callChatModel(messages, { model, provider: explicitProvide
     // Arm watchdog immediately so stalls before HTTP headers arrive are intercepted
     armWatchdog(currentTimeoutMs);
 
+    let reasoningEffort = null;
+    try {
+        if (typeof window !== "undefined" && window.chatbox?.getActiveReasoningEffort) {
+            reasoningEffort = window.chatbox.getActiveReasoningEffort();
+        }
+    } catch (_) {}
+
     let res;
     try {
         res = await fetch("/api/chat", {
@@ -280,7 +287,8 @@ export async function callChatModel(messages, { model, provider: explicitProvide
                 messages: cleanedMessages,
                 tools,
                 stream: shouldStream,
-                system_server
+                system_server,
+                options: reasoningEffort ? { reasoning_effort: reasoningEffort } : undefined
             }),
             signal: streamController.signal
         });

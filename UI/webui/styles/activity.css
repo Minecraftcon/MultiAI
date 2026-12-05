@@ -254,11 +254,16 @@
 
 /* Intermediate Reasoning Traces inside Activity accordion */
 .activity-thought-item {
-    padding: 3px 0 3px 38px;
+    padding: 3px 6px 3px 38px;
     font-size: 13.5px;
     line-height: 1.5;
     color: var(--text-primary);
     white-space: normal;
+    max-height: calc(9 * 1.5em + 8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
 }
 
 .activity-thought-item p {
@@ -738,7 +743,29 @@
     color: var(--text-secondary);
     white-space: normal;
     word-break: break-word;
-    padding: 2px 0 6px 0;
+    padding: 2px 6px 6px 0;
+    max-height: calc(9 * 1.5em + 8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    contain: content;
+    will-change: scroll-position;
+    -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
+}
+
+.thought-chunk {
+    margin-bottom: 8px;
+}
+
+.thought-chunk:last-child {
+    margin-bottom: 0;
+}
+
+body.legacy-reasoning .thought-content {
+    -webkit-mask-image: none;
+    mask-image: none;
+    will-change: auto;
 }
 
 .thought-content p {

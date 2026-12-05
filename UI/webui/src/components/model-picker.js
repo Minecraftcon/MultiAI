@@ -51,6 +51,9 @@ export function updateModelPickerDisplay() {
         chatboxNameEl.textContent = cleanText;
         chatboxNameEl.title = fullText;
     }
+    if (typeof window !== "undefined" && window.chatbox?.syncReasoningControl) {
+        window.chatbox.syncReasoningControl();
+    }
 }
 
 /**

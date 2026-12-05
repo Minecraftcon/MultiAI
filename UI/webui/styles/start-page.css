@@ -452,7 +452,6 @@
     .start-page-backdrop,
     #appShell.is-start-page .start-page-glow-aura,
     .start-page-glow-aura,
-    .saturn-stage,
     .aurora-stage,
     .nebula-stage,
     .eclipse-stage,
@@ -484,7 +483,7 @@
 
 /* =========================================================
    START PAGE CELESTIAL BACKDROP & THEME SYSTEM
-   - Themes: Saturn, Northern Lights (Aurora), Lunar Mist,
+   - Themes: Northern Lights (Aurora), Lunar Mist,
      Cosmic Nebula, Solar Eclipse, Off
    ========================================================= */
 .start-page-backdrop {
@@ -510,66 +509,6 @@
 [data-aurora-theme="none"] #appShell.is-start-page .start-page-glow-aura {
     display: none !important;
     opacity: 0 !important;
-}
-
-/* ---------------------------------------------------------
-   1. SATURN THEME: Photorealistic WebGL 3D Planet & Nebula
-   --------------------------------------------------------- */
-.saturn-stage {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    overflow: hidden;
-}
-
-#saturnCanvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 2;
-}
-
-/* Ambient Amber Nebula Glow behind Saturn (anchored on left edge) */
-.saturn-ambient-glow {
-    position: absolute;
-    top: 15%;
-    left: -200px;
-    right: auto;
-    width: clamp(450px, 60vw, 900px);
-    height: clamp(450px, 60vw, 900px);
-    background: radial-gradient(circle at 20% 50%, rgba(235, 165, 70, 0.20) 0%, rgba(185, 110, 40, 0.10) 34%, rgba(95, 50, 120, 0.04) 60%, transparent 75%);
-    filter: blur(60px);
-    pointer-events: none;
-    z-index: 1;
-}
-
-/* Chatbox Glow Aura: Saturn Amber & Starlight Gold */
-[data-aurora-theme="saturn"] #appShell.is-start-page .glow-cloud-1 {
-    background: radial-gradient(circle at center, rgba(255, 210, 135, 0.45) 0%, rgba(230, 170, 85, 0.26) 38%, rgba(180, 120, 50, 0.1) 62%, transparent 76%);
-}
-[data-aurora-theme="saturn"] #appShell.is-start-page .glow-cloud-2 {
-    background: radial-gradient(circle at center, rgba(245, 195, 110, 0.38) 0%, rgba(210, 150, 70, 0.2) 42%, rgba(160, 100, 40, 0.06) 65%, transparent 78%);
-}
-[data-aurora-theme="saturn"] #appShell.is-start-page .glow-cloud-3 {
-    background: radial-gradient(circle at center, rgba(220, 160, 80, 0.32) 0%, rgba(175, 115, 55, 0.16) 45%, transparent 75%);
-}
-[data-aurora-theme="saturn"] #appShell.is-start-page .glow-cloud-4 {
-    background: radial-gradient(ellipse at center, rgba(255, 225, 160, 0.38) 0%, rgba(215, 155, 75, 0.18) 40%, transparent 72%);
-}
-[data-aurora-theme="saturn"] #appShell.is-start-page .glow-cloud-shimmer {
-    background: linear-gradient(135deg, rgba(255, 220, 150, 0.22) 0%, rgba(225, 165, 80, 0.12) 35%, rgba(255, 225, 160, 0.24) 68%, rgba(200, 140, 60, 0.1) 100%);
-}
-
-/* Mobile Saturn Aura */
-[data-aurora-theme="saturn"] #appShell.is-start-page .start-page-glow-aura {
-    background: 
-        radial-gradient(circle at 30% 35%, rgba(255, 215, 145, 0.48) 0%, rgba(235, 170, 85, 0.26) 40%, transparent 72%),
-        radial-gradient(circle at 70% 65%, rgba(245, 195, 115, 0.42) 0%, rgba(200, 140, 60, 0.20) 42%, transparent 75%) !important;
-    box-shadow: 0 0 26px rgba(255, 195, 100, 0.26), 0 0 52px rgba(220, 150, 60, 0.14) !important;
 }
 
 /* ---------------------------------------------------------
@@ -810,7 +749,6 @@
 .is-android .start-page-backdrop,
 .is-android #appShell.is-start-page .start-page-glow-aura,
 .is-android .start-page-glow-aura,
-.is-android .saturn-stage,
 .is-android .aurora-stage,
 .is-android .nebula-stage,
 .is-android .eclipse-stage,
@@ -828,7 +766,6 @@
     .start-page-backdrop,
     #appShell.is-start-page .start-page-glow-aura,
     .start-page-glow-aura,
-    .saturn-stage,
     .aurora-stage,
     .nebula-stage,
     .eclipse-stage,

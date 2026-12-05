@@ -65,7 +65,7 @@ const DEFAULT_CONFIG = {
     },
     UI: {
         Theme: "dark",
-        AuroraTheme: "saturn",
+        AuroraTheme: "clouds",
         ShowLineNumbers: true,
         CompactMobileView: true
     },

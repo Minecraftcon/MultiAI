@@ -172,6 +172,14 @@ class GoogleProvider extends BaseProvider {
             generationConfig.thinkingConfig = {
                 includeThoughts: true
             };
+            if (options.reasoning_effort) {
+                const budgetMap = { none: 0, low: 1024, medium: 8192, high: 16384, xhigh: 24576, max: 24576 };
+                const effortKey = String(options.reasoning_effort).toLowerCase();
+                if (effortKey in budgetMap) {
+                    generationConfig.thinkingConfig.thinkingBudget = budgetMap[effortKey];
+                    if (effortKey === "none") generationConfig.thinkingConfig.includeThoughts = false;
+                }
+            }
         }
 
         if (Object.keys(generationConfig).length > 0) {

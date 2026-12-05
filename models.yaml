@@ -95,6 +95,9 @@ providers:
         supports_vision: false
         max_context_tokens: 128000
       - id: nemotron-3-nano:30b
+        reasoning_control: true
+        reasoning_efforts: [none, low, medium, high]
+        default_reasoning_effort: medium
         name: Nemotron 3 Nano 30B (Turbo & 1M Context)
         supports_tools: true
         supports_vision: false
@@ -303,6 +306,9 @@ providers:
     base_url: https://integrate.api.nvidia.com/v1
     models:
       - id: nvidia/nemotron-3.5-bolt-e4b
+        reasoning_control: true
+        reasoning_efforts: [none, low, medium, high]
+        default_reasoning_effort: medium
         name: Nemotron 3.5 Bolt E4b
         description: NVIDIA NIM accelerated inference for nvidia/nemotron-3.5-bolt-e4b
         context_length: 32768
@@ -462,11 +468,17 @@ providers:
     base_url: https://opencode.ai/zen/v1
     models:
       - id: nemotron-3.5-super-vl-free
+        reasoning_control: true
+        reasoning_efforts: [none, low, medium, high]
+        default_reasoning_effort: medium
         name: Nemotron 3.5 Super VL (Free)
         supports_tools: true
         supports_vision: false
         default: true
       - id: nemotron-3.5-lightning-free
+        reasoning_control: true
+        reasoning_efforts: [none, low, medium, high]
+        default_reasoning_effort: medium
         name: Nemotron 3.5 Lightning (Free)
         supports_tools: true
         supports_vision: false
@@ -570,6 +582,9 @@ providers:
         max_context_tokens: 256000
         default: true
       - id: nvidia/nemotron-3.5-super-vl:free
+        reasoning_control: true
+        reasoning_efforts: [none, low, medium, high]
+        default_reasoning_effort: medium
         name: Nemotron 3.5 Super VL Free (Kilo)
         supports_tools: true
         supports_vision: true

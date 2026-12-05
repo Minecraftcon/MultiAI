@@ -393,6 +393,7 @@ export function initComposer() {
         if (target && target.tagName === "INPUT" && target.id !== "input") return;
 
         const items = Array.from(e.clipboardData?.items || []);
+        const hasPlainText = Boolean(e.clipboardData?.getData("text/plain"));
         const files = [];
         for (const item of items) {
             if (item.kind === "file") {
@@ -400,7 +401,7 @@ export function initComposer() {
                 if (f) files.push(f);
             }
         }
-        if (files.length > 0) {
+        if (files.length > 0 && (!hasPlainText || target?.id !== "input")) {
             const imgFiles = files.filter(isImageFile);
             const docFiles = files.filter(f => !isImageFile(f));
             if (imgFiles.length > 0) addImageFiles(imgFiles);

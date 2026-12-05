@@ -95,6 +95,11 @@ class ChatBoxComponent {
                         <i data-lucide="chevron-down" class="model-picker-chevron"></i>
                     </button>
 
+                    <!-- Reasoning Effort Button (shown only for models with reasoning_control: true) -->
+                    <button id="chatboxReasoningBtn" class="chatbox-reasoning-btn" type="button" style="display: none;" title="Cycle Reasoning Effort">
+                        <span id="chatboxReasoningLabel">Medium</span>
+                    </button>
+
                     <!-- Mode Pills / Tags Strip (Deep Search, etc.) -->
                     <div id="composerModePills" class="composer-mode-pills" style="display: none;"></div>
                 </div>
@@ -139,12 +144,15 @@ class ChatBoxComponent {
         this.clearBtn = this.container.querySelector("#composerClearBtn");
         this.heroModelPickerBtn = this.container.querySelector("#heroModelPickerBtn");
         this.chatboxModelPickerBtn = this.container.querySelector("#chatboxModelPickerBtn");
+        this.reasoningBtn = this.container.querySelector("#chatboxReasoningBtn");
+        this.reasoningLabel = this.container.querySelector("#chatboxReasoningLabel");
 
         this.bindEvents();
         this.initComposerResizer();
         this.updateLayoutMode();
         updateStartPageHeroTitle();
         this.syncDeepSearchPill();
+        this.syncReasoningControl();
         renderIcons(this.container);
     }
 
@@ -159,6 +167,40 @@ class ChatBoxComponent {
             this.handleInputResize();
             this.updateInputMeta();
             this.updateHighlighter();
+        });
+
+        this.inputEl.addEventListener("paste", (e) => {
+            const html = e.clipboardData?.getData("text/html") || "";
+            if (html && (html.includes("katex") || html.includes("application/x-tex"))) {
+                try {
+                    const doc = new DOMParser().parseFromString(html, "text/html");
+                    doc.querySelectorAll(".katex-display").forEach(el => {
+                        const tex = el.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim();
+                        if (tex) el.replaceWith(doc.createTextNode(`\n$$\n${tex}\n$$\n`));
+                    });
+                    doc.querySelectorAll(".katex").forEach(el => {
+                        const tex = el.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim();
+                        if (tex) el.replaceWith(doc.createTextNode(`$${tex}$`));
+                    });
+                    const cleanText = (doc.body.innerText || doc.body.textContent || "")
+                        .replace(/\u200b/g, "")
+                        .replace(/\n{3,}/g, "\n\n")
+                        .trim();
+                    if (cleanText) {
+                        e.preventDefault();
+                        if (!document.execCommand("insertText", false, cleanText)) {
+                            const start = this.inputEl.selectionStart ?? this.inputEl.value.length;
+                            const end = this.inputEl.selectionEnd ?? start;
+                            this.inputEl.setRangeText(cleanText, start, end, "end");
+                        }
+                    }
+                } catch (_) {}
+            }
+            requestAnimationFrame(() => {
+                this.handleInputResize();
+                this.updateInputMeta();
+                this.updateHighlighter();
+            });
         });
 
         this.inputEl.addEventListener("scroll", () => {
@@ -244,6 +286,14 @@ class ChatBoxComponent {
             this.clearBtn.addEventListener("click", () => {
                 this.clearInput();
                 this.focus();
+            });
+        }
+
+        // Reasoning effort menu click
+        if (this.reasoningBtn) {
+            this.reasoningBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                this.toggleReasoningMenu();
             });
         }
     }
@@ -519,6 +569,146 @@ class ChatBoxComponent {
     }
 
     /**
+     * Syncs the reasoning effort button beside the model picker based on the active model's metadata.
+     */
+    syncReasoningControl() {
+        const btn = this.reasoningBtn || document.getElementById("chatboxReasoningBtn");
+        const label = this.reasoningLabel || document.getElementById("chatboxReasoningLabel");
+        const modelSelect = document.getElementById("modelSelect");
+        const opt = modelSelect?.selectedOptions?.[0];
+        if (!btn || !label || !opt || opt.dataset.reasoningControl !== "true") {
+            if (btn) btn.style.display = "none";
+            return;
+        }
+
+        let efforts = ["low", "medium", "high"];
+        try {
+            if (opt.dataset.reasoningEfforts) {
+                const parsed = JSON.parse(opt.dataset.reasoningEfforts);
+                if (Array.isArray(parsed) && parsed.length > 0) efforts = parsed;
+            }
+        } catch (_) {}
+
+        const modelId = opt.value || "";
+        let saved = null;
+        try {
+            saved = localStorage.getItem(`multiai_reasoning_${modelId}`);
+        } catch (_) {}
+
+        const fallback = opt.dataset.defaultReasoningEffort && efforts.includes(opt.dataset.defaultReasoningEffort)
+            ? opt.dataset.defaultReasoningEffort
+            : (efforts.includes("medium") ? "medium" : efforts[0]);
+        const active = (saved && efforts.includes(saved)) ? saved : fallback;
+
+        btn.dataset.effort = active;
+        btn.dataset.efforts = JSON.stringify(efforts);
+        btn.style.display = "inline-flex";
+        label.textContent = `Reason: ${active.charAt(0).toUpperCase() + active.slice(1)}`;
+    }
+
+    setReasoningEffort(effort) {
+        const btn = this.reasoningBtn || document.getElementById("chatboxReasoningBtn");
+        const label = this.reasoningLabel || document.getElementById("chatboxReasoningLabel");
+        const modelSelect = document.getElementById("modelSelect");
+        const opt = modelSelect?.selectedOptions?.[0];
+        if (!btn || !label || !opt || opt.dataset.reasoningControl !== "true") return;
+
+        btn.dataset.effort = effort;
+        label.textContent = `Reason: ${effort.charAt(0).toUpperCase() + effort.slice(1)}`;
+        try {
+            localStorage.setItem(`multiai_reasoning_${opt.value}`, effort);
+        } catch (_) {}
+        this.closeReasoningMenu();
+    }
+
+    closeReasoningMenu() {
+        const existing = document.getElementById("reasoningMenuContainer");
+        if (existing) existing.remove();
+        if (this._reasoningOutsideHandler) {
+            document.removeEventListener("click", this._reasoningOutsideHandler);
+            this._reasoningOutsideHandler = null;
+        }
+        if (this._reasoningKeyHandler) {
+            document.removeEventListener("keydown", this._reasoningKeyHandler);
+            this._reasoningKeyHandler = null;
+        }
+    }
+
+    toggleReasoningMenu() {
+        if (document.getElementById("reasoningMenuContainer")) {
+            this.closeReasoningMenu();
+            return;
+        }
+        this.openReasoningMenu();
+    }
+
+    openReasoningMenu() {
+        const btn = this.reasoningBtn || document.getElementById("chatboxReasoningBtn");
+        const dock = document.getElementById("chatboxDock");
+        if (!btn || !dock || !dock.parentNode) return;
+
+        let efforts = ["low", "medium", "high"];
+        try {
+            const parsed = JSON.parse(btn.dataset.efforts || "[]");
+            if (Array.isArray(parsed) && parsed.length > 0) efforts = parsed;
+        } catch (_) {}
+        const current = btn.dataset.effort || efforts[0];
+
+        this.closeReasoningMenu();
+
+        const menu = document.createElement("div");
+        menu.id = "reasoningMenuContainer";
+        menu.className = "skills-menu-container";
+        menu.innerHTML = `<div class="skills-menu-list" role="listbox">${efforts.map(eff => {
+            const isSelected = eff === current;
+            const label = eff.charAt(0).toUpperCase() + eff.slice(1);
+            return `
+                <div class="skills-menu-item ${isSelected ? "is-selected" : ""}" data-effort="${escapeHTML(eff)}" role="option" aria-selected="${isSelected ? "true" : "false"}">
+                    <i data-lucide="${isSelected ? "check" : "sliders-horizontal"}" class="skills-menu-item-icon"></i>
+                    <span class="skills-menu-item-name">${escapeHTML(label)}</span>
+                </div>
+            `;
+        }).join("")}</div>`;
+
+        dock.parentNode.insertBefore(menu, dock);
+        renderIcons(menu);
+
+        menu.querySelectorAll(".skills-menu-item").forEach(item => {
+            item.addEventListener("mousedown", (e) => e.preventDefault());
+            item.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const eff = item.dataset.effort;
+                if (eff) this.setReasoningEffort(eff);
+            });
+        });
+
+        this._reasoningOutsideHandler = (e) => {
+            if (!menu.contains(e.target) && !btn.contains(e.target)) {
+                this.closeReasoningMenu();
+            }
+        };
+        this._reasoningKeyHandler = (e) => {
+            if (e.key === "Escape") {
+                e.preventDefault();
+                this.closeReasoningMenu();
+            }
+        };
+        setTimeout(() => {
+            document.addEventListener("click", this._reasoningOutsideHandler);
+            document.addEventListener("keydown", this._reasoningKeyHandler);
+        }, 0);
+    }
+
+    getActiveReasoningEffort() {
+        const btn = this.reasoningBtn || document.getElementById("chatboxReasoningBtn");
+        const modelSelect = document.getElementById("modelSelect");
+        const opt = modelSelect?.selectedOptions?.[0];
+        if (!opt || opt.dataset.reasoningControl !== "true") return null;
+        return btn?.dataset?.effort || null;
+    }
+
+    /**
      * Updates the Deep Search active pill inside composer dock.
      */
     setDeepSearchPill(active) {
@@ -569,6 +759,7 @@ class ChatBoxComponent {
 }
 
 export const chatbox = new ChatBoxComponent();
+if (typeof window !== "undefined") window.chatbox = chatbox;
 
 /**
  * Toggles the Start Page (hero state for new chats) vs Active Chat mode.

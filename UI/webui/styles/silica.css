@@ -117,9 +117,11 @@
     border-color: var(--border-subtle) !important;
 }
 
-/* Chatbox Model Picker Button */
+/* Chatbox Model Picker & Reasoning Buttons */
 [data-ui-style="silica"] .chatbox-model-btn,
-.ui-style-silica .chatbox-model-btn {
+.ui-style-silica .chatbox-model-btn,
+[data-ui-style="silica"] .chatbox-reasoning-btn,
+.ui-style-silica .chatbox-reasoning-btn {
     border-radius: 6px !important;
     height: 28px !important;
     padding: 0 10px !important;
@@ -131,7 +133,9 @@
 }
 
 [data-ui-style="silica"] .chatbox-model-btn:hover,
-.ui-style-silica .chatbox-model-btn:hover {
+.ui-style-silica .chatbox-model-btn:hover,
+[data-ui-style="silica"] .chatbox-reasoning-btn:hover,
+.ui-style-silica .chatbox-reasoning-btn:hover {
     background: var(--surface-hover) !important;
     color: var(--text-primary) !important;
 }

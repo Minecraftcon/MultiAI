@@ -390,3 +390,45 @@ export function initScrollToBottom() {
         updateVisibility();
     }, 150);
 }
+
+const elementScrollRafs = new WeakMap();
+
+/**
+ * Smoothly glides any scrollable sub-container (e.g. reasoning box) to its bottom at 60-120fps.
+ */
+export function smoothScrollElementToBottom(el) {
+    if (!el) return;
+    const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    if (maxTop <= 0) return;
+
+    if (!el._scrollUserBound) {
+        el._scrollUserBound = true;
+        el.addEventListener("wheel", (ev) => {
+            if (ev.deltaY < 0) el._userPausedScroll = true;
+            else if (el.scrollHeight - el.scrollTop - el.clientHeight < 12) el._userPausedScroll = false;
+        }, { passive: true });
+        el.addEventListener("touchstart", () => {
+            el._userPausedScroll = true;
+        }, { passive: true });
+    }
+    if (el._userPausedScroll) return;
+
+    if (elementScrollRafs.has(el)) return;
+
+    const tick = () => {
+        if (!el.isConnected || el._userPausedScroll) {
+            elementScrollRafs.delete(el);
+            return;
+        }
+        const target = Math.max(0, el.scrollHeight - el.clientHeight);
+        const diff = target - el.scrollTop;
+        if (diff <= 0.5) {
+            el.scrollTop = target;
+            elementScrollRafs.delete(el);
+            return;
+        }
+        el.scrollTop += Math.max(0.75, diff * 0.22);
+        elementScrollRafs.set(el, requestAnimationFrame(tick));
+    };
+    elementScrollRafs.set(el, requestAnimationFrame(tick));
+}

@@ -173,6 +173,17 @@ export function getSettingsHTML() {
                                 <span class="settings-slider"></span>
                             </label>
                         </div>
+
+                        <div class="settings-row">
+                            <div class="settings-item-info">
+                                <span class="settings-item-title">Smooth Reasoning</span>
+                                <span class="settings-item-desc">Incremental block rendering, fade gradients, and smooth auto-scroll during thinking (turn off for simpler legacy rendering)</span>
+                            </div>
+                            <label class="settings-switch">
+                                <input type="checkbox" id="cfgSmoothReasoning" checked>
+                                <span class="settings-slider"></span>
+                            </label>
+                        </div>
                     </div>
 
                     <div class="settings-card">
@@ -747,7 +758,6 @@ export function getSettingsHTML() {
                                 <span class="settings-item-desc">Celestial backdrop and aura glow on the welcome screen</span>
                             </div>
                             <select id="cfgAuroraTheme" class="settings-select">
-                                <option value="saturn">🪐 Saturn (3D Rings & Nebula)</option>
                                 <option value="aurora">🌌 Northern Lights (Boreal Aurora)</option>
                                 <option value="clouds" selected>☁️ Lunar Mist (Monochromatic Cloud)</option>
                                 <option value="nebula">✨ Cosmic Nebula (Cyan & Magenta)</option>

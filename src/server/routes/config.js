@@ -78,6 +78,11 @@ async function handleModels(req, res) {
                 supports_tools: m.supports_tools !== false,
                 supports_vision: Boolean(m.supports_vision),
                 max_context_tokens: m.max_context_tokens || provider.max_context_tokens || getModelDefaultContext(m.id, provider.type || providerId),
+                reasoning_control: Boolean(m.reasoning_control || m.supports_reasoning_control),
+                reasoning_efforts: Array.isArray(m.reasoning_efforts)
+                    ? m.reasoning_efforts
+                    : (Array.isArray(m.custom_reason_params) ? m.custom_reason_params : ["low", "medium", "high"]),
+                default_reasoning_effort: m.default_reasoning_effort || null,
                 provider: providerId
             }))
         };

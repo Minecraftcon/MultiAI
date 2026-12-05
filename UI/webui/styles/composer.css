@@ -300,7 +300,7 @@
     resize: none;
     min-height: 24px;
     height: 24px;
-    max-height: 180px;
+    max-height: 240px;
     padding: 0 8px;
     line-height: 24px;
     background: transparent;
@@ -597,4 +597,33 @@
     z-index: 65;
     pointer-events: auto;
     padding: 0 2px 4px 2px !important;
+}
+
+/* ── Reasoning Effort Control Button beside Model Picker ── */
+.chatbox-reasoning-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.chatbox-reasoning-btn:hover {
+    background: var(--accent-subtle, var(--hover-3));
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+}
+
+.chatbox-reasoning-btn:active {
+    transform: scale(0.97);
 }

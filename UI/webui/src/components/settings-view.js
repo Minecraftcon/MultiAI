@@ -186,6 +186,11 @@ export function populateSettingsValues() {
     const streamReasoning = document.getElementById("cfgStreamReasoning");
     if (streamReasoning) streamReasoning.checked = Boolean(agent.StreamReasoning);
 
+    const smoothReasoning = document.getElementById("cfgSmoothReasoning");
+    const isSmoothReasoning = agent.SmoothReasoning !== false;
+    if (smoothReasoning) smoothReasoning.checked = isSmoothReasoning;
+    document.body.classList.toggle("legacy-reasoning", !isSmoothReasoning);
+
     const turnTimeout = document.getElementById("cfgTurnTimeout");
     if (turnTimeout) turnTimeout.value = String(agent.TurnTimeoutSeconds || 120);
 
@@ -643,6 +648,15 @@ export function initSettingsView() {
         });
     }
 
+    const smoothReasoning = document.getElementById("cfgSmoothReasoning");
+    if (smoothReasoning) {
+        smoothReasoning.addEventListener("change", (e) => {
+            const enabled = e.target.checked;
+            document.body.classList.toggle("legacy-reasoning", !enabled);
+            saveSetting("Agent", "SmoothReasoning", enabled);
+        });
+    }
+
     const turnTimeout = document.getElementById("cfgTurnTimeout");
     if (turnTimeout) {
         turnTimeout.addEventListener("change", (e) => {
@@ -1039,6 +1053,7 @@ export function initSettingsView() {
                         AutoScroll: true,
                         StreamResponse: true,
                         StreamReasoning: false,
+                        SmoothReasoning: true,
                         TurnTimeoutSeconds: 120
                     },
                     Tools: {

@@ -61,9 +61,11 @@
     stroke-width: 2.2 !important;
 }
 
-/* Chatbox Model Picker Button */
+/* Chatbox Model Picker & Reasoning Buttons */
 [data-ui-style="classics"] .chatbox-model-btn,
-.ui-style-classics .chatbox-model-btn {
+.ui-style-classics .chatbox-model-btn,
+[data-ui-style="classics"] .chatbox-reasoning-btn,
+.ui-style-classics .chatbox-reasoning-btn {
     border-radius: 6px !important;
     height: 28px !important;
     padding: 0 10px !important;

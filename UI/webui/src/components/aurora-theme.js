@@ -1,14 +1,12 @@
 /* =========================================================
    START PAGE AURORA & CELESTIAL THEME CONTROLLER
-   - Themes: saturn, aurora, clouds, nebula, eclipse, none
-   - Handles celestial backdrop rendering, ring geometry,
-     chatbox dock aura coordination, and persistence.
+   - Themes: aurora, clouds, nebula, eclipse, none
+   - Handles celestial backdrop rendering, chatbox dock aura
+     coordination, and persistence.
    ========================================================= */
 import { state } from "../state.js";
-import { startSaturnWebGL, pauseSaturnWebGL, resumeSaturnWebGL, destroySaturnWebGL } from "./saturn-webgl.js";
 
 export const AURORA_THEMES = {
-    saturn: "Saturn (3D Rings & Nebula)",
     aurora: "Northern Lights (Boreal Aurora)",
     clouds: "Lunar Mist (Monochromatic Cloud)",
     nebula: "Cosmic Nebula (Cyan & Magenta)",
@@ -52,12 +50,6 @@ function getBackdropTemplate(theme) {
         return "";
     }
     switch (theme) {
-        case "saturn":
-            return `
-            <div class="saturn-stage" id="saturnStage" aria-hidden="true">
-                <div class="saturn-ambient-glow"></div>
-            </div>`;
-
         case "aurora":
             return `
             <div class="aurora-stage" aria-hidden="true">
@@ -103,7 +95,6 @@ export function setAuroraTheme(theme, save = false) {
         document.documentElement.classList.add("is-android");
         document.documentElement.setAttribute("data-aurora-theme", "none");
         currentTheme = "none";
-        destroySaturnWebGL();
         const backdropEl = document.getElementById("startPageBackdrop");
         if (backdropEl) {
             backdropEl.innerHTML = "";
@@ -129,17 +120,6 @@ export function setAuroraTheme(theme, save = false) {
     if (backdropEl) {
         backdropEl.innerHTML = getBackdropTemplate(target);
         backdropEl.className = `start-page-backdrop theme-${target}`;
-
-        // If Saturn 3D theme is selected, mount the WebGL experience
-        if (target === "saturn") {
-            const shell = document.getElementById("appShell");
-            if (shell && shell.classList.contains("is-start-page")) {
-                const stage = document.getElementById("saturnStage") || backdropEl;
-                startSaturnWebGL(stage);
-            }
-        } else {
-            destroySaturnWebGL();
-        }
     }
 
     try {
@@ -168,19 +148,7 @@ export function setAuroraTheme(theme, save = false) {
  */
 export function onStartPageModeChange(isStartPage) {
     if (isAndroidOrMobile()) {
-        destroySaturnWebGL();
         return;
-    }
-    if (currentTheme === "saturn") {
-        if (isStartPage) {
-            const backdropEl = document.getElementById("startPageBackdrop");
-            const stage = document.getElementById("saturnStage") || backdropEl;
-            if (stage) {
-                startSaturnWebGL(stage);
-            }
-        } else {
-            pauseSaturnWebGL();
-        }
     }
 }
 

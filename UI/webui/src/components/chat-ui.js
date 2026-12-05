@@ -7,7 +7,7 @@ import { renderIcons } from "../utils/icons.js";
 import { logEvent } from "../utils/logger.js";
 import { state } from "../state.js";
 import { chatbox } from "./chatbox.js";
-import { parseMarkdown, extractThoughtAndContent, bindInteractiveCodeBlocks, renderMermaidInElement, renderMath, bindAIImageCards } from "./renderer.js";
+import { parseMarkdown, extractThoughtAndContent, formatThoughtHtml, parseThoughtFragment, bindInteractiveCodeBlocks, renderMermaidInElement, renderMath, bindAIImageCards } from "./renderer.js";
 import { saveCurrentChatState, saveStoredChats } from "../services/storage.js";
 import { renderChatList } from "./side-panel.js";
 import { onToolComplete } from "../tools/badge-sync.js";
@@ -28,6 +28,7 @@ import {
     forceReengageAutoScroll,
     detachUserScroll,
     reengageUserScroll,
+    smoothScrollElementToBottom,
     smoothPullToBottomDebounced
 } from "./chat-scroll.js";
 import { openImageLightbox } from "./composer-attachments.js";
@@ -767,7 +768,189 @@ function updateWatchdogDisplay(element) {
     }
 }
 
+function splitThoughtBlocks(rawText) {
+    const normalized = (rawText || "").replace(/\r\n/g, "\n").trimStart();
+    if (!normalized) return { completed: [], active: "" };
+    const lines = normalized.split("\n");
+    const completed = [];
+    let current = [];
+    let inFence = false;
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^\s*```/.test(line)) {
+            inFence = !inFence;
+        }
+        if (!inFence && line.trim() === "" && current.length > 0 && i < lines.length - 1) {
+            const block = current.join("\n").trim();
+            if (block) completed.push(block);
+            current = [];
+        } else {
+            current.push(line);
+        }
+    }
+    return { completed, active: current.join("\n").trim() };
+}
+
+function scrollThoughtToBottom(el, isSmooth) {
+    if (!el || el._userPausedScroll) return;
+    if (isSmooth) {
+        smoothScrollElementToBottom(el);
+    } else {
+        el.scrollTop = el.scrollHeight;
+    }
+}
+
+function ensureActiveRoundThoughtEl(element) {
+    const wrapper = element.querySelector(".activity-wrapper");
+    const searchContainer = element.querySelector(".search-items-container");
+    if (!wrapper || !searchContainer) return null;
+
+    wrapper.style.display = "block";
+    if (!element.dataset.manuallyToggled) {
+        wrapper.classList.add("open");
+    }
+    let activeRoundThought = element._activeRoundThoughtEl;
+    if (!activeRoundThought || activeRoundThought.parentNode !== searchContainer) {
+        activeRoundThought = document.createElement("div");
+        activeRoundThought.className = "activity-thought-item streaming";
+
+        let insertRef = null;
+        if (element._streamingToolBadges && element._streamingToolBadges.size > 0) {
+            for (const badge of element._streamingToolBadges.values()) {
+                if (badge && badge.parentNode === searchContainer) {
+                    insertRef = badge;
+                    break;
+                }
+            }
+        }
+        if (insertRef) {
+            searchContainer.insertBefore(activeRoundThought, insertRef);
+        } else {
+            searchContainer.appendChild(activeRoundThought);
+        }
+        element._activeRoundThoughtEl = activeRoundThought;
+        element._lastRoundThought = null;
+    }
+    return activeRoundThought;
+}
+
+function updateIncrementalThoughtBox(preSearchContent, rawThink, elapsed, isSmooth = true) {
+    if (!preSearchContent) return;
+    let details = preSearchContent.querySelector(".thought-box");
+    let contentEl = details?.querySelector(".thought-content");
+
+    if (!details || !contentEl) {
+        preSearchContent.innerHTML = formatThoughtHtml(" ", "");
+        details = preSearchContent.querySelector(".thought-box");
+        contentEl = details?.querySelector(".thought-content");
+        if (!details || !contentEl) return;
+        contentEl.innerHTML = "";
+        details.open = true;
+    }
+
+    const lbl = details.querySelector(".thought-label");
+    if (lbl) {
+        lbl.textContent = `Thinking... (${elapsed}s)`;
+    }
+    if (details.dataset.userToggled !== "closed" && !details.open) {
+        details.open = true;
+    }
+
+    if (!contentEl._thoughtBlockState) {
+        contentEl.innerHTML = "";
+        const tailEl = document.createElement("div");
+        tailEl.className = "thought-chunk";
+        contentEl.appendChild(tailEl);
+        contentEl._thoughtBlockState = {
+            finalizedCount: 0,
+            tailEl,
+            lastActiveRaw: ""
+        };
+    }
+
+    const st = contentEl._thoughtBlockState;
+    const { completed, active } = splitThoughtBlocks(rawThink);
+
+    if (completed.length < st.finalizedCount) {
+        // Rare case (e.g. text reset/edited): reset incremental state cleanly
+        contentEl.innerHTML = "";
+        const tailEl = document.createElement("div");
+        tailEl.className = "thought-chunk";
+        contentEl.appendChild(tailEl);
+        st.finalizedCount = 0;
+        st.tailEl = tailEl;
+        st.lastActiveRaw = "";
+    }
+
+    if (completed.length > st.finalizedCount) {
+        const frag = document.createDocumentFragment();
+        for (let i = st.finalizedCount; i < completed.length; i++) {
+            const chunkEl = document.createElement("div");
+            chunkEl.className = "thought-chunk";
+            chunkEl.innerHTML = parseThoughtFragment(completed[i]);
+            frag.appendChild(chunkEl);
+        }
+        contentEl.insertBefore(frag, st.tailEl);
+        st.finalizedCount = completed.length;
+    }
+
+    if (active !== st.lastActiveRaw) {
+        st.tailEl.innerHTML = active ? parseThoughtFragment(active) : "";
+        st.lastActiveRaw = active;
+    }
+
+    if (details.open && !contentEl._userPausedScroll) {
+        scrollThoughtToBottom(contentEl, isSmooth);
+    }
+}
+
 export function updateAIStream(element, fullText, isDone, startTime, hasTools) {
+    if (!element) return Promise.resolve();
+
+    if (isDone) {
+        if (element._streamUpdateTimer) {
+            clearTimeout(element._streamUpdateTimer);
+            element._streamUpdateTimer = null;
+        }
+        element._pendingStreamArgs = null;
+        return _runUpdateAIStream(element, fullText, true, startTime, hasTools);
+    }
+
+    // Keep rawText fresh immediately for stop/abort handling
+    element.dataset.rawText = fullText || "";
+    element._pendingStreamArgs = { fullText, startTime, hasTools };
+
+    if (element._streamUpdateTimer) {
+        return Promise.resolve();
+    }
+
+    const text = fullText || "";
+    const openThinkIdx = text.indexOf("<think>");
+    const closeThinkIdx = text.indexOf("</think>");
+    const isActivelyThinking = openThinkIdx !== -1 && closeThinkIdx === -1;
+    const isMobile = isAndroidOrMobile();
+
+    let delay = isMobile ? 48 : 32;
+    if (isActivelyThinking) {
+        const len = text.length;
+        if (len > 40000) delay = isMobile ? 240 : 160;
+        else if (len > 15000) delay = isMobile ? 160 : 100;
+        else if (len > 4000) delay = isMobile ? 100 : 64;
+    }
+
+    element._streamUpdateTimer = setTimeout(() => {
+        element._streamUpdateTimer = null;
+        const pending = element._pendingStreamArgs;
+        element._pendingStreamArgs = null;
+        if (pending && element.isConnected) {
+            _runUpdateAIStream(element, pending.fullText, false, pending.startTime, pending.hasTools);
+        }
+    }, delay);
+
+    return Promise.resolve();
+}
+
+function _runUpdateAIStream(element, fullText, isDone, startTime, hasTools) {
     const chat = document.getElementById("chat");
     const activityWrapper = element.querySelector(".activity-wrapper");
     const activityLabel = element.querySelector(".activity-label");
@@ -829,7 +1012,51 @@ export function updateAIStream(element, fullText, isDone, startTime, hasTools) {
         return Promise.resolve();
     }
 
-    const { thoughtHtml, content, title: extractedTitle, followups: extractedFollowups } = extractThoughtAndContent(answerText);
+    const searchContainer = element.querySelector(".search-items-container");
+    const hasToolsPresent = Boolean(
+        hasTools ||
+        (searchContainer && searchContainer.children.length > 0) ||
+        (element._streamingToolBadges && element._streamingToolBadges.size > 0)
+    );
+
+    const isSmoothReasoning = state.config?.Agent?.SmoothReasoning !== false;
+
+    // Fast O(1) incremental path while actively streaming <think>...</think> (avoids O(N^2) marked.parse on huge reasoning)
+    const openThinkIdx = answerText.indexOf("<think>");
+    const closeThinkIdx = answerText.indexOf("</think>");
+    if (isSmoothReasoning && !isDone && openThinkIdx !== -1 && closeThinkIdx === -1 && !answerText.slice(0, openThinkIdx).trim()) {
+        const rawThink = answerText.slice(openThinkIdx + 7);
+        if (rawThink.trim()) {
+            const targetContainer = hasToolsPresent ? ensureActiveRoundThoughtEl(element) : preSearchContent;
+            if (targetContainer) {
+                updateIncrementalThoughtBox(targetContainer, rawThink, elapsed, true);
+            }
+        }
+        return Promise.resolve();
+    }
+
+    let extracted;
+    if (openThinkIdx !== -1 && closeThinkIdx !== -1 && !answerText.slice(0, openThinkIdx).trim()) {
+        const rawThink = answerText.slice(openThinkIdx + 7, closeThinkIdx).trim();
+        const afterThink = answerText.slice(closeThinkIdx + 8);
+        if (rawThink && !afterThink.includes("<think>") && element._cachedThinkRaw === rawThink && element._cachedThinkHtml !== undefined) {
+            const restExtracted = extractThoughtAndContent(afterThink);
+            extracted = {
+                ...restExtracted,
+                thoughtHtml: element._cachedThinkHtml
+            };
+        } else {
+            extracted = extractThoughtAndContent(answerText);
+            if (rawThink && !afterThink.includes("<think>")) {
+                element._cachedThinkRaw = rawThink;
+                element._cachedThinkHtml = extracted.thoughtHtml || "";
+            }
+        }
+    } else {
+        extracted = extractThoughtAndContent(answerText);
+    }
+
+    const { thoughtHtml, content, title: extractedTitle, followups: extractedFollowups } = extracted;
     const followups = extractedFollowups || [];
     element.dataset.rawText = content ? content.trim() : answerText;
     const sanitizedThought = thoughtHtml || "";
@@ -857,30 +1084,54 @@ export function updateAIStream(element, fullText, isDone, startTime, hasTools) {
     const shouldSyncParse = !isStreamingEnabled || (!streamer && isDone) || isDone;
     const sanitizedRest = (shouldSyncParse && content) ? parseMarkdown(content) : "";
 
-    const searchContainer = element.querySelector(".search-items-container");
-    const hasToolsPresent = Boolean(
-        hasTools ||
-        (searchContainer && searchContainer.children.length > 0) ||
-        (element._streamingToolBadges && element._streamingToolBadges.size > 0)
-    );
-
     if (sanitizedThought) {
         if (!hasToolsPresent) {
             // Round 0: stream to top thought header (preSearchContent)
             if (element._lastRenderedThought !== sanitizedThought) {
                 const prevDetails = preSearchContent.querySelector(".thought-box");
+                const prevContent = prevDetails?.querySelector(".thought-content");
+                const prevScrollTop = prevContent ? prevContent.scrollTop : 0;
+                const prevUserPaused = Boolean(prevContent?._userPausedScroll);
                 const wasUserClosed = prevDetails && (!prevDetails.open || prevDetails.dataset.userToggled === "closed");
                 const wasExpanded = Boolean(preSearchContent.querySelector(".thought-collapsible.is-expanded"));
 
-                preSearchContent.innerHTML = sanitizedThought;
-                if (sanitizedThought.includes("<table")) {
-                    wrapTablesForScroll(preSearchContent);
+                // Extract inner thought content when thought-box already exists to preserve scrollTop & DOM state
+                let updatedInPlace = false;
+                if (prevDetails && prevContent && !isDone) {
+                    const tmp = document.createElement("div");
+                    tmp.innerHTML = sanitizedThought;
+                    const newContent = tmp.querySelector(".thought-content");
+                    if (newContent) {
+                        prevContent._thoughtBlockState = null;
+                        prevContent.innerHTML = newContent.innerHTML;
+                        updatedInPlace = true;
+                    }
+                }
+
+                if (!updatedInPlace) {
+                    preSearchContent.innerHTML = sanitizedThought;
+                    if (sanitizedThought.includes("<table")) {
+                        wrapTablesForScroll(preSearchContent);
+                    }
+                    const restoredContent = preSearchContent.querySelector(".thought-content");
+                    if (restoredContent) {
+                        if (prevScrollTop > 0) restoredContent.scrollTop = prevScrollTop;
+                        if (prevUserPaused) restoredContent._userPausedScroll = true;
+                    }
                 }
 
                 const newDetails = preSearchContent.querySelector(".thought-box");
                 if (newDetails) {
                     const wasUserOpened = prevDetails && prevDetails.dataset.userToggled === "open";
                     const isThinkingActive = !isDone && (!content || !content.trim());
+                    const lbl = newDetails.querySelector(".thought-label");
+                    if (lbl) {
+                        if (isThinkingActive) {
+                            lbl.textContent = `Thinking... (${elapsed}s)`;
+                        } else if (lbl.textContent.includes("{}") || lbl.textContent.includes("a few seconds") || lbl.textContent.startsWith("Thinking...")) {
+                            lbl.textContent = `Thought for ${elapsed} seconds`;
+                        }
+                    }
                     if (wasUserOpened) {
                         newDetails.open = true;
                         newDetails.dataset.userToggled = "open";
@@ -907,41 +1158,41 @@ export function updateAIStream(element, fullText, isDone, startTime, hasTools) {
             }
         } else {
             // Round > 0: stream into the active round thought element inside searchContainer
-            const wrapper = element.querySelector(".activity-wrapper");
-            const searchContainer = element.querySelector(".search-items-container");
-            if (wrapper && searchContainer) {
-                wrapper.style.display = "block";
-                if (!element.dataset.manuallyToggled) {
-                    wrapper.classList.add("open");
-                }
-                let activeRoundThought = element._activeRoundThoughtEl;
-                if (!activeRoundThought || activeRoundThought.parentNode !== searchContainer) {
-                    activeRoundThought = document.createElement("div");
-                    activeRoundThought.className = "activity-thought-item streaming";
-
-                    let insertRef = null;
-                    if (element._streamingToolBadges && element._streamingToolBadges.size > 0) {
-                        for (const badge of element._streamingToolBadges.values()) {
-                            if (badge && badge.parentNode === searchContainer) {
-                                insertRef = badge;
-                                break;
-                            }
+            const activeRoundThought = ensureActiveRoundThoughtEl(element);
+            if (activeRoundThought) {
+                if (element._lastRoundThought !== sanitizedThought) {
+                    const prevRoundDetails = activeRoundThought.querySelector(".thought-box");
+                    const prevRoundContent = prevRoundDetails?.querySelector(".thought-content");
+                    let updatedRoundInPlace = false;
+                    if (prevRoundDetails && prevRoundContent && !isDone) {
+                        const tmp = document.createElement("div");
+                        tmp.innerHTML = sanitizedThought;
+                        const newRoundContent = tmp.querySelector(".thought-content");
+                        if (newRoundContent) {
+                            prevRoundContent._thoughtBlockState = null;
+                            prevRoundContent.innerHTML = newRoundContent.innerHTML;
+                            updatedRoundInPlace = true;
                         }
                     }
-                    if (insertRef) {
-                        searchContainer.insertBefore(activeRoundThought, insertRef);
-                    } else {
-                        searchContainer.appendChild(activeRoundThought);
+                    if (!updatedRoundInPlace) {
+                        activeRoundThought.innerHTML = sanitizedThought;
+                        if (sanitizedThought.includes("<table")) {
+                            wrapTablesForScroll(activeRoundThought);
+                        }
                     }
-                    element._activeRoundThoughtEl = activeRoundThought;
-                    element._lastRoundThought = null; // Reset for new thought element
-                }
-                // Only replace innerHTML when content actually changed (avoids flicks from constant DOM recreation)
-                if (element._lastRoundThought !== activeRoundThought.innerHTML) {
-                    activeRoundThought.innerHTML = sanitizedThought;
+                    const roundLbl = activeRoundThought.querySelector(".thought-label");
+                    if (roundLbl) {
+                        const isRoundThinking = !isDone && (!content || !content.trim());
+                        if (isRoundThinking) {
+                            roundLbl.textContent = `Thinking... (${elapsed}s)`;
+                        } else if (roundLbl.textContent.includes("{}") || roundLbl.textContent.includes("a few seconds") || roundLbl.textContent.startsWith("Thinking...")) {
+                            roundLbl.textContent = `Thought for ${elapsed} seconds`;
+                        }
+                    }
                     element._lastRoundThought = sanitizedThought;
+                    const roundContentEl = activeRoundThought.querySelector(".thought-content") || activeRoundThought;
+                    scrollThoughtToBottom(roundContentEl, isSmoothReasoning);
                 }
-                wrapTablesForScroll(activeRoundThought);
                 if (isDone) {
                     activeRoundThought.classList.remove("streaming");
                     element._activeRoundThoughtEl = null;
@@ -965,6 +1216,15 @@ export function updateAIStream(element, fullText, isDone, startTime, hasTools) {
                 details.open = false;
             }
         }
+    }
+
+    // Auto-scroll reasoning containers to bottom while streaming
+    if (!isDone) {
+        requestAnimationFrame(() => {
+            element.querySelectorAll(".thought-content, .activity-thought-item").forEach(tc => {
+                scrollThoughtToBottom(tc, isSmoothReasoning);
+            });
+        });
     }
 
     if (!content || !content.trim()) {
@@ -1012,7 +1272,7 @@ export function updateAIStream(element, fullText, isDone, startTime, hasTools) {
                     return;
                 }
                 const lbl = tb.querySelector(".thought-label");
-                if (lbl && (lbl.textContent.includes("{}") || lbl.textContent.includes("a few seconds"))) {
+                if (lbl && (lbl.textContent.includes("{}") || lbl.textContent.includes("a few seconds") || lbl.textContent.startsWith("Thinking..."))) {
                     lbl.textContent = `Thought for ${elapsed} seconds`;
                 }
                 if (tb.dataset.userToggled !== "open") {
@@ -1070,7 +1330,7 @@ export function updateAIStream(element, fullText, isDone, startTime, hasTools) {
                     return;
                 }
                 const lbl = tb.querySelector(".thought-label");
-                if (lbl && (lbl.textContent.includes("{}") || lbl.textContent.includes("a few seconds"))) {
+                if (lbl && (lbl.textContent.includes("{}") || lbl.textContent.includes("a few seconds") || lbl.textContent.startsWith("Thinking..."))) {
                     lbl.textContent = `Thought for ${elapsed} seconds`;
                 }
                 if (tb.dataset.userToggled !== "open") {

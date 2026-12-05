@@ -602,6 +602,10 @@ class BaseProvider {
             payload.tools = tools;
             if (tool_choice) payload.tool_choice = tool_choice;
         }
+        if (options.reasoning_effort) {
+            const paramKey = config.reasoning_param || "reasoning_effort";
+            payload[paramKey] = options.reasoning_effort;
+        }
         return payload;
     }
 
