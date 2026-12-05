@@ -19,6 +19,7 @@ import { initSettingsView, applyTheme, applyUIStyle } from "./components/setting
 import { initSettingsSelects } from "./components/settings-select.js";
 import { initPlanDock } from "./components/chat-plan-dock.js";
 import { initSkillsMenu } from "./components/skills-menu.js";
+import { initFileMentions } from "./components/file-mentions.js";
 
 import { renderIcons } from "./utils/dom.js";
 import { setStartPageMode } from "./components/chatbox.js";
@@ -116,6 +117,7 @@ async function bootstrap() {
     initModelPicker();
     initPlanDock();
     initSkillsMenu();
+    initFileMentions();
     initTerminalDrawer();
     initRightPanel();
     initElementInspector();

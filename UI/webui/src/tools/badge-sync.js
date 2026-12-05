@@ -709,7 +709,7 @@ export function onToolComplete(name, args, badgeEl, data, options = {}) {
                 if (data.scratch_log_path) {
                     outText += `sys: ${isLarge ? "output has been saved to" : "log saved to"} ${data.scratch_log_path}\n`;
                 } else if (isLarge) {
-                    outText += `sys: output has been saved to scratch/${args.task_name ? (args.task_name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') + '-') : ''}${data.task_id || 'task'}.log\n`;
+                    outText += `sys: output has been saved to $SCRATCH/${args.task_name ? (args.task_name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') + '-') : ''}${data.task_id || 'task'}.log\n`;
                 }
                 if (isLarge) {
                     const lines = rawOutput.split("\n").slice(-150);

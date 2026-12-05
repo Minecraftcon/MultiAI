@@ -246,8 +246,8 @@ class ChatBoxComponent {
             if (e.key === "Enter") {
                 if (this.isComposing || e.isComposing) return;
 
-                // Never send if a slash command or skills menu popup is active
-                if (document.getElementById("skillsMenuContainer")) {
+                // Never send if a slash command, skills menu, or file mentions popup is active
+                if (document.getElementById("skillsMenuContainer") || document.getElementById("fileMentionsContainer")) {
                     return;
                 }
 
@@ -264,7 +264,7 @@ class ChatBoxComponent {
                     this.triggerSend();
                 }
             } else if (e.key === "Escape") {
-                if (document.getElementById("skillsMenuContainer")) {
+                if (document.getElementById("skillsMenuContainer") || document.getElementById("fileMentionsContainer")) {
                     return;
                 }
                 if (this.inputEl.value) {

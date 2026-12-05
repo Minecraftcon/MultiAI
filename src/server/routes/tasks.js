@@ -207,7 +207,7 @@ async function handleTaskRoute(req, res) {
                         logFileName = `${cleanName}-${taskId || Date.now().toString(36)}.log`;
                     }
                     const logFilePath = path.join(scratchDir, logFileName);
-                    const logRelPath = `scratch/${logFileName}`;
+                    const logRelPath = `$SCRATCH/${logFileName}`;
 
                     // If reading via manage_tasks /api/task/stdout/:taskId and output is empty or daemon returned 404
                     if (urlParts.startsWith("/api/task/stdout/")) {
@@ -260,6 +260,7 @@ async function handleTaskRoute(req, res) {
                     }
 
                     json.scratch_log_path = logRelPath;
+                    json.scratch_log_full_path = logFilePath;
 
                     // Enforce maximum 150 lines per turn on stdout
                     const MAX_LINES = 150;
