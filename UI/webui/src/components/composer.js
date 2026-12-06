@@ -8,7 +8,7 @@ import { renderIcons } from "../utils/icons.js";
 import { createNewChatSession, saveStoredChats, saveCurrentChatState } from "../services/storage.js";
 import { runAgent } from "../services/agent.js";
 import { startServerAgent, stopServerAgent } from "../agent/agent-bridge.js";
-import { createAIMessageShell, forceReengageAutoScroll, requestScrollToBottom } from "./chat-ui.js";
+import { createAIMessageShell, forceReengageAutoScroll, requestScrollToBottom, attachUserMessageCollapse } from "./chat-ui.js";
 import { hideMobileActions } from "./context-menu.js";
 import { renderChatList } from "./side-panel.js";
 import { showErrorRecoveryPopup } from "./error-recovery.js";
@@ -183,6 +183,7 @@ export async function send() {
     userDiv.dataset.rawText = displayText || (images.length > 0 ? "Attached image" : "Attached document");
     chat.appendChild(userDiv);
     renderIcons(userDiv);
+    attachUserMessageCollapse(userDiv);
     forceReengageAutoScroll(chat);
 
     // Attach click listener for image lightbox

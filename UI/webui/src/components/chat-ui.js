@@ -499,6 +499,7 @@ export function renderSessionMessages(session, chat) {
             // Anchor scroll position seamlessly so viewport doesn't jump
             const newScrollHeight = chat.scrollHeight;
             chat.scrollTop = prevScrollTop + (newScrollHeight - prevScrollHeight);
+            attachUserMessageCollapse(chat);
 
             startIndex = newStartIndex;
             if (startIndex <= 0) {
@@ -522,6 +523,56 @@ export function renderSessionMessages(session, chat) {
         }
         chat.appendChild(fragment);
     }
+    attachUserMessageCollapse(chat);
+}
+
+export function attachUserMessageCollapse(root) {
+    if (!root) return;
+    const bubbles = root.classList?.contains("message") && root.classList?.contains("user")
+        ? [root]
+        : Array.from(root.querySelectorAll(".message.user"));
+    if (bubbles.length === 0) return;
+
+    requestAnimationFrame(() => {
+        for (const userEl of bubbles) {
+            const textEl = userEl.querySelector(".msg-bubble-text");
+            const contentEl = userEl.querySelector(".user-bubble-content");
+            if (!textEl || !contentEl || textEl.dataset.collapseBound === "1") continue;
+
+            const style = window.getComputedStyle(textEl);
+            const lineHeight = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) * 1.6) || 24;
+            const threeLinesPx = lineHeight * 3;
+            if (textEl.scrollHeight <= threeLinesPx + lineHeight * 0.6) continue;
+
+            textEl.dataset.collapseBound = "1";
+            textEl.classList.add("is-collapsible", "is-collapsed");
+
+            const toggleBtn = document.createElement("button");
+            toggleBtn.type = "button";
+            toggleBtn.className = "user-msg-toggle-btn";
+            toggleBtn.setAttribute("aria-expanded", "false");
+            toggleBtn.innerHTML = `<span class="user-msg-toggle-label">Show more</span><span class="user-msg-toggle-chevron" aria-hidden="true">▾</span>`;
+
+            const toggle = (e) => {
+                e.stopPropagation();
+                const isCollapsed = textEl.classList.toggle("is-collapsed");
+                toggleBtn.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
+                toggleBtn.innerHTML = isCollapsed
+                    ? `<span class="user-msg-toggle-label">Show more</span><span class="user-msg-toggle-chevron" aria-hidden="true">▾</span>`
+                    : `<span class="user-msg-toggle-label">Show less</span><span class="user-msg-toggle-chevron" aria-hidden="true">▴</span>`;
+            };
+
+            toggleBtn.addEventListener("click", toggle);
+            textEl.addEventListener("click", (e) => {
+                if (e.target.closest("a, button, .chat-inline-entity")) return;
+                if (textEl.classList.contains("is-collapsed")) {
+                    toggle(e);
+                }
+            });
+
+            contentEl.appendChild(toggleBtn);
+        }
+    });
 }
 
 const activeStreamers = new WeakMap();
