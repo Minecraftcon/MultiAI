@@ -6,6 +6,7 @@ const { initSupervisor } = require("./server/supervisor");
 const { routeRequest } = require("./server/router");
 const { mcpManager } = require("./core/mcp_manager");
 const { workspaceWatcher } = require("./core/workspace_watcher");
+const { runLifecycleScripts } = require("./core/scripts_runner");
 
 const { initConsole } = require("./server/console");
 const { ensureVendorFiles } = require("../scripts/vendor_download");
@@ -71,25 +72,17 @@ async function startServer() {
     server.headersTimeout = 0;
     initPtyWebSocket(server);
 
+    await runLifecycleScripts("pre_start", { port: PORT, host: HOST, workspace: process.cwd() });
+
     server.listen(PORT, HOST, () => {
         const hostDisplay = HOST === "0.0.0.0" ? "localhost" : HOST;
         console.log(`server: listening http://${hostDisplay}:${PORT}`);
         initConsole({ port: PORT, host: hostDisplay });
 
-        // 5. Execute post-start script if configured
-        const postStartScript = appConfig.General?.PostStartScript;
-        if (postStartScript && postStartScript.trim()) {
-            console.log(`[PostStart] Executing: ${postStartScript}`);
-            const { exec } = require("child_process");
-            exec(postStartScript, { cwd: process.cwd(), shell: true }, (err, stdout, stderr) => {
-                if (err) {
-                    console.warn(`[PostStart] Script failed: ${err.message}`);
-                    if (stderr) console.warn(`[PostStart] stderr: ${stderr.trim()}`);
-                } else if (stdout) {
-                    console.log(`[PostStart] ${stdout.trim()}`);
-                }
-            });
-        }
+        // 5. Execute ordered post-start scripts from ~/.MultiAI/scripts.yaml & ~/.MultiAI/scripts/
+        runLifecycleScripts("post_start", { port: PORT, host: hostDisplay, workspace: process.cwd() }).catch(err => {
+            console.warn(`[PostStart] Runner error: ${err.message}`);
+        });
     });
 }
 
