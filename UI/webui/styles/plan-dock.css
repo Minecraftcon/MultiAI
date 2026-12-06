@@ -462,6 +462,12 @@ svg.plan-lucide-spin,
     gap: 8px;
     min-width: 0;
     flex: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.dock-toolbar-left::-webkit-scrollbar {
+    display: none;
 }
 
 .dock-toolbar-right {
@@ -476,6 +482,8 @@ svg.plan-lucide-spin,
     align-items: center;
     gap: 5px;
     padding: 4px 6px;
+    flex-shrink: 0;
+    white-space: nowrap;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 6px;
@@ -1086,6 +1094,33 @@ svg.plan-lucide-spin,
         font-size: 11.5px !important;
         gap: 6px !important;
     }
+
+    .dock-bottom-toolbar {
+        gap: 6px !important;
+    }
+
+    .dock-toolbar-left {
+        gap: 4px !important;
+    }
+
+    .dock-toolbar-right {
+        gap: 4px !important;
+    }
+
+    .dock-tab-btn {
+        padding: 3px 5px !important;
+        gap: 3px !important;
+    }
+
+    .dock-tab-badge {
+        font-size: 10px !important;
+        padding: 1px 4px !important;
+    }
+
+    .dock-tab-timer {
+        font-size: 10.5px !important;
+        margin-left: 1px !important;
+    }
 }
 
 
@@ -1233,6 +1268,8 @@ svg.plan-lucide-spin,
     color: var(--text-tertiary);
     letter-spacing: -0.01em;
     margin-left: 2px;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .dock-tab-btn.has-running-tasks:hover .dock-tab-timer,
