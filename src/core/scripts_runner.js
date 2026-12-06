@@ -27,6 +27,134 @@ function getConfigDir() {
     return path.dirname(getDefaultConfigPath());
 }
 
+const DEFAULT_SCRIPTS_YAML = `# ============================================================================
+# MultiAI Lifecycle Scripts (~/.MultiAI/scripts.yaml)
+# ============================================================================
+# Run custom commands or scripts automatically BEFORE or AFTER MultiAI starts.
+# You can ALSO drop standalone files into ~/.MultiAI/scripts/ (e.g. 01-init.sh,
+# 02-check.py) — they auto-run in numeric order (post_start, sequential).
+#
+# Quick CLI helpers:
+#   node src/core/scripts_runner.js --list    # show what runs on this device
+#   node src/core/scripts_runner.js --check   # validate scripts.yaml syntax
+#
+# Available fields per script:
+#   name            Display label in logs
+#   order           Number (lower runs first, e.g. 1, 10, 20; default 100)
+#   when            "pre_start" (before server binds port) | "post_start" (after)
+#   platform        "all" | "termux" | "linux" | "windows" | "macos" (or list)
+#   mode            "sequential" (wait for exit) | "background" (fire & forget)
+#   enabled         true | false (quick toggle without deleting)
+#   timeout_ms      Max wait in ms for sequential mode (default 15000)
+#   on_error        "continue" (warn & keep going) | "abort" (stop startup)
+#   cleanup_on_exit true | false (kill background process when MultiAI exits)
+#   cwd             Working directory ($WORKSPACE, ~, or relative to ~/.MultiAI)
+#   command         Inline bash/python/command (use | for multiline scripts)
+#   file            Path to script in ~/.MultiAI/scripts/ (alternative to command)
+#
+# Template variables (usable in command & cwd):
+#   {{URL}}         http://localhost:8080 (resolved host + port)
+#   {{PORT}}        Server port (e.g. 8080)
+#   {{HOST}}        Resolved host (e.g. localhost)
+#   {{WORKSPACE}}   Active workspace directory
+#   {{CONFIG_DIR}}  ~/.MultiAI
+#   {{SCRIPTS_DIR}} ~/.MultiAI/scripts
+# ============================================================================
+
+scripts:
+  - name: termux-browser
+    order: 1
+    when: post_start
+    platform: termux
+    mode: background
+    enabled: true
+    command: |
+      termux-web {{URL}}
+
+  # Example 1: Run a Python script before server starts (disabled by default)
+  # - name: pre-flight-check
+  #   order: 10
+  #   when: pre_start
+  #   platform: all
+  #   mode: sequential
+  #   timeout_ms: 5000
+  #   on_error: continue
+  #   enabled: false
+  #   command: |
+  #     python3 -c 'print("Pre-start check in", "{{WORKSPACE}}")'
+
+  # Example 2: Background tunnel that auto-stops when MultiAI exits
+  # - name: dev-tunnel
+  #   order: 20
+  #   when: post_start
+  #   platform: linux
+  #   mode: background
+  #   cleanup_on_exit: true
+  #   enabled: false
+  #   command: |
+  #     cloudflared tunnel --url {{URL}}
+`;
+
+function ensureScriptsScaffold() {
+    const configDir = getConfigDir();
+    const scriptsDir = path.join(configDir, "scripts");
+    const manifestPath = path.join(configDir, "scripts.yaml");
+    const ymlPath = path.join(configDir, "scripts.yml");
+
+    if (!fs.existsSync(scriptsDir)) {
+        try { fs.mkdirSync(scriptsDir, { recursive: true }); } catch (_) {}
+    }
+    if (!fs.existsSync(manifestPath) && !fs.existsSync(ymlPath)) {
+        try { fs.writeFileSync(manifestPath, DEFAULT_SCRIPTS_YAML, "utf8"); } catch (_) {}
+    }
+}
+
+function validateScriptsManifest() {
+    const configDir = getConfigDir();
+    const manifestPath = fs.existsSync(path.join(configDir, "scripts.yaml"))
+        ? path.join(configDir, "scripts.yaml")
+        : (fs.existsSync(path.join(configDir, "scripts.yml")) ? path.join(configDir, "scripts.yml") : null);
+
+    const issues = [];
+    if (!manifestPath) {
+        return { ok: true, path: null, count: 0, issues: [] };
+    }
+
+    try {
+        const raw = fs.readFileSync(manifestPath, "utf8");
+        const parsed = yaml.parse(raw);
+        if (parsed == null) return { ok: true, path: manifestPath, count: 0, issues: [] };
+        const list = Array.isArray(parsed) ? parsed : parsed?.scripts;
+        if (!Array.isArray(list)) {
+            issues.push("Top-level 'scripts' must be a list (array).");
+            return { ok: false, path: manifestPath, count: 0, issues };
+        }
+        list.forEach((item, idx) => {
+            const label = item?.name || `index ${idx}`;
+            if (!item || typeof item !== "object") {
+                issues.push(`${label}: entry must be an object.`);
+                return;
+            }
+            if (item.when && !["pre_start", "post_start"].includes(String(item.when).toLowerCase())) {
+                issues.push(`${label}: invalid 'when' (${item.when}), expected pre_start or post_start.`);
+            }
+            if (item.mode && !["sequential", "background"].includes(String(item.mode).toLowerCase())) {
+                issues.push(`${label}: invalid 'mode' (${item.mode}), expected sequential or background.`);
+            }
+            if (item.on_error && !["continue", "abort"].includes(String(item.on_error).toLowerCase())) {
+                issues.push(`${label}: invalid 'on_error' (${item.on_error}), expected continue or abort.`);
+            }
+            if (!item.command && !item.file) {
+                issues.push(`${label}: must specify either 'command' or 'file'.`);
+            }
+        });
+        return { ok: issues.length === 0, path: manifestPath, count: list.length, issues };
+    } catch (err) {
+        issues.push(`YAML parse error: ${err.message}`);
+        return { ok: false, path: manifestPath, count: 0, issues };
+    }
+}
+
 function detectPlatformTag() {
     const isTermux = Boolean(
         process.env.TERMUX_VERSION ||
@@ -246,6 +374,7 @@ function executeBackground(cmd, cwd, name, phaseLabel, cleanupOnExit) {
 }
 
 async function runLifecycleScripts(whenPhase, context = {}) {
+    ensureScriptsScaffold();
     const configDir = getConfigDir();
     const scriptsDir = path.join(configDir, "scripts");
     const hostDisplay = context.host === "0.0.0.0" ? "localhost" : (context.host || "localhost");
@@ -285,7 +414,47 @@ async function runLifecycleScripts(whenPhase, context = {}) {
     }
 }
 
+function listLifecycleScripts(context = {}) {
+    ensureScriptsScaffold();
+    const configDir = getConfigDir();
+    const scriptsDir = path.join(configDir, "scripts");
+    const hostDisplay = context.host === "0.0.0.0" ? "localhost" : (context.host || "localhost");
+    const port = context.port || 8080;
+    const vars = {
+        port,
+        host: hostDisplay,
+        url: `http://${hostDisplay}:${port}`,
+        workspace: context.workspace || process.cwd(),
+        configDir,
+        scriptsDir
+    };
+    return {
+        platform: detectPlatformTag(),
+        configDir,
+        scriptsDir,
+        pre_start: loadScriptsManifest("pre_start", vars),
+        post_start: loadScriptsManifest("post_start", vars)
+    };
+}
+
+if (require.main === module) {
+    const args = process.argv.slice(2);
+    if (args.includes("--check")) {
+        const res = validateScriptsManifest();
+        console.log(JSON.stringify(res, null, 2));
+        process.exit(res.ok ? 0 : 1);
+    } else {
+        const info = listLifecycleScripts();
+        console.log(`Platform: ${info.platform} | Config: ${info.configDir}`);
+        console.log("pre_start :", info.pre_start.map(s => `[${s.order}] ${s.name} (${s.mode})`).join(", ") || "(none)");
+        console.log("post_start:", info.post_start.map(s => `[${s.order}] ${s.name} (${s.mode})`).join(", ") || "(none)");
+    }
+}
+
 module.exports = {
     runLifecycleScripts,
+    ensureScriptsScaffold,
+    validateScriptsManifest,
+    listLifecycleScripts,
     getConfigDir
 };
