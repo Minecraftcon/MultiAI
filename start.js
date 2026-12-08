@@ -664,12 +664,75 @@ function runConsole(supervisor, rootDir, workspaceDir, port, host) {
     });
 }
 
+function resolveScriptsPath() {
+    const { ensureScriptsScaffold } = require("./src/core/scripts_runner");
+    ensureScriptsScaffold();
+    const userDir = getUserStorageDir();
+    const yamlPath = path.join(userDir, "scripts.yaml");
+    const ymlPath = path.join(userDir, "scripts.yml");
+    return fs.existsSync(ymlPath) && !fs.existsSync(yamlPath) ? ymlPath : yamlPath;
+}
+
+function printHelp() {
+    console.log(`MultiAI — Universal Launcher & CLI
+
+Usage:
+  node start.js [command] [options]
+  multiai [command] [options]
+
+Commands:
+  start                 Start the MultiAI server and task daemon (default)
+  conf, config          Open config.ini in your default editor
+  models, model         Open models.yaml in your default editor
+  scripts               Open scripts.yaml in your default editor (supports --list, --check)
+  skills                List discovered skills (builtin, global, workspace)
+  paths                 Show resolved config, models, scripts, and skills paths
+  help, usage           Show this help message
+  version               Show MultiAI version
+
+Options:
+  -h, --help, --usage   Show this help message
+  -v, --version         Show version number
+  --port <port>         Override server port (default from config.ini)
+  --host <host>         Override bind host (default from config.ini)
+  --workspace <dir>     Set active workspace directory (default: current directory)
+  --no-browser          Do not open the WebUI automatically in a browser
+  --check-only          Verify dependencies and daemon health, then exit
+  --ipc <socket|tcp>    Task daemon IPC transport mode
+  --socket              Shorthand for --ipc socket
+  --tcp                 Shorthand for --ipc tcp
+  --task-daemon <mode>  Task daemon runtime ('node' or 'go')
+
+Examples:
+  node start.js --port 4440 --no-browser
+  node start.js --workspace ~/projects/app
+  node start.js models
+  node start.js scripts --list
+  node start.js skills`);
+}
+
 async function main() {
     const rootDir = __dirname;
+    const args = process.argv.slice(2);
+
+    if (args.some(a => ["-h", "--help", "--usage"].includes(a)) || ["help", "usage"].includes(args[0])) {
+        printHelp();
+        return;
+    }
+
+    if (args.some(a => ["-v", "--version"].includes(a)) || args[0] === "version") {
+        try {
+            const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8"));
+            console.log(`multiai v${pkg.version || "0.0.0"}`);
+        } catch (_) {
+            console.log("multiai");
+        }
+        return;
+    }
+
     const iniPath = resolveConfigIniPath(rootDir);
     const cfgDefaults = parseConfigINI(iniPath);
 
-    const args = process.argv.slice(2);
     let checkOnly = false;
     let noBrowser = false;
     let port = cfgDefaults.port;
@@ -678,6 +741,7 @@ async function main() {
     let ipcMode = null;
     let taskDaemon = cfgDefaults.taskDaemon;
     let subCmd = null;
+    let subFlag = null;
 
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
@@ -695,7 +759,8 @@ async function main() {
         else if (arg === "--tcp") ipcMode = "tcp";
         else if (arg === "--task-daemon" && args[i + 1]) { taskDaemon = args[++i].toLowerCase(); }
         else if (arg.startsWith("--task-daemon=")) { taskDaemon = arg.split("=")[1].toLowerCase(); }
-        else if (["conf", "config", "models", "model"].includes(arg)) subCmd = arg;
+        else if (arg === "--list" || arg === "--check") { subFlag = arg; }
+        else if (["start", "conf", "config", "models", "model", "scripts", "script", "skills", "paths"].includes(arg)) subCmd = arg;
     }
 
     if (subCmd === "conf" || subCmd === "config") {
@@ -703,6 +768,49 @@ async function main() {
         return;
     } else if (subCmd === "models" || subCmd === "model") {
         openFileInEditor(resolveModelsPath(rootDir), "MultiAI models configuration");
+        return;
+    } else if (subCmd === "scripts" || subCmd === "script") {
+        const runner = require("./src/core/scripts_runner");
+        if (subFlag === "--check") {
+            const res = runner.validateScriptsManifest();
+            console.log(JSON.stringify(res, null, 2));
+            process.exitCode = res.ok ? 0 : 1;
+            return;
+        }
+        if (subFlag === "--list") {
+            const info = runner.listLifecycleScripts({ port, host, workspace: workspace || process.cwd() });
+            console.log(`Platform: ${info.platform} | Config: ${info.configDir}`);
+            console.log("pre_start :", info.pre_start.map(s => `[${s.order}] ${s.name} (${s.mode})`).join(", ") || "(none)");
+            console.log("post_start:", info.post_start.map(s => `[${s.order}] ${s.name} (${s.mode})`).join(", ") || "(none)");
+            return;
+        }
+        openFileInEditor(resolveScriptsPath(), "MultiAI lifecycle scripts");
+        return;
+    } else if (subCmd === "skills") {
+        const { handleSkillsRoute } = require("./src/server/routes/skills");
+        await handleSkillsRoute({ url: "/api/skills" }, {
+            writeHead() {},
+            end(body) {
+                const { skills = [] } = JSON.parse(body || "{}");
+                console.log(`Discovered ${skills.length} skill(s):`);
+                for (const s of skills) {
+                    console.log(`  [${s.source}] ${s.name} -> ${s.filePath}`);
+                }
+            }
+        });
+        return;
+    } else if (subCmd === "paths") {
+        const userDir = getUserStorageDir();
+        printRows([
+            ["User Config Dir", userDir],
+            ["config.ini", resolveConfigIniPath(rootDir)],
+            ["models.yaml", resolveModelsPath(rootDir)],
+            ["scripts.yaml", path.join(userDir, "scripts.yaml")],
+            ["scripts/", path.join(userDir, "scripts")],
+            ["Builtin Skills", path.join(rootDir, "skills")],
+            ["Global Skills", path.join(getUserHome(), ".agents", "skills")],
+            ["Workspace Skills", path.join(process.cwd(), ".agents", "skills")]
+        ]);
         return;
     }
 
