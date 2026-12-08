@@ -51,6 +51,14 @@ export function getActiveSkills() {
     return [...activeSkills];
 }
 
+export function getAllKnownSkills() {
+    if (allSkills.length > 0) return [...allSkills];
+    if (typeof window !== "undefined" && Array.isArray(window.__knownSkills)) {
+        return [...window.__knownSkills];
+    }
+    return [];
+}
+
 /**
  * Check whether the skills menu is currently open.
  */
@@ -135,23 +143,13 @@ export function renderSkillPills() {
     }
 }
 
-const BUILTIN_SLASH_COMMANDS = [
-    {
-        id: "render",
-        name: "/render",
-        description: "Create, style, and build clean UI with HTML/CSS/JS",
-        source: "command"
-    }
-];
-
 /**
  * Get filtered skills based on search query.
  */
 function getFilteredSkills(query = "") {
     const q = query.trim().toLowerCase();
-    const combined = [...BUILTIN_SLASH_COMMANDS, ...allSkills];
-    if (!q) return combined;
-    return combined.filter(s => {
+    if (!q) return allSkills;
+    return allSkills.filter(s => {
         const nameMatch = (s.name || "").toLowerCase().includes(q) || (s.id || "").toLowerCase().includes(q);
         const descMatch = (s.description || "").toLowerCase().includes(q);
         return nameMatch || descMatch;
@@ -345,10 +343,37 @@ export function buildSkillsSystemPrompt(skills) {
     const header = `The user has instructed ${count} ${skillNoun}. The full path to them has been given here:`;
     const paths = skills.map(s => {
         const fullPath = s.filePath || `~/.agents/skills/${s.id}/SKILL.md`;
-        return `${s.name || s.id} : ${fullPath}`;
+        return `<skill name="${s.name || s.id}" path="${fullPath}" />`;
     }).join("\n");
 
-    return `\n\n[ACTIVATED SKILLS]\n${header}\n${paths}\n\nInspect the skill file using your file reading tool to follow its guidelines.`;
+    return `\n\n<activated_skills>\n${header}\n${paths}\n\nInspect the skill file using your file reading tool to follow its guidelines.\n</activated_skills>`;
+}
+
+/**
+ * Builds the lightweight startup index of all available skills for progressive disclosure.
+ * Injects only name, SKILL.md path, and a concise description so context stays small.
+ */
+export function buildAvailableSkillsIndexPrompt(allSkillsList, activatedSkills = []) {
+    const list = Array.isArray(allSkillsList) ? allSkillsList : [];
+    if (list.length === 0) return "";
+
+    const activatedIds = new Set((activatedSkills || []).map(s => (s.id || "").toLowerCase()));
+    const remaining = list
+        .filter(s => s && !activatedIds.has((s.id || "").toLowerCase()))
+        .sort((a, b) => {
+            const rank = (s) => (s.source === "builtin" ? 0 : (s.source === "workspace" ? 1 : 2));
+            return rank(a) - rank(b);
+        });
+    if (remaining.length === 0) return "";
+
+    const lines = remaining.map(s => {
+        const fullPath = s.filePath || `~/.agents/skills/${s.id}/SKILL.md`;
+        const desc = String(s.description || "").replace(/\s+/g, " ").trim();
+        const shortDesc = desc.length > 160 ? `${desc.slice(0, 157)}...` : desc;
+        return `<skill name="${s.name || s.id}" path="${fullPath}"${s.source ? ` source="${s.source}"` : ""}>${shortDesc}</skill>`;
+    }).join("\n");
+
+    return `\n\n<available_skills>\nCRITICAL: Before answering or calling any other tool, check the skills below. Whenever a skill matches the user's request (including listing, inspecting, configuring, or debugging), you MUST call \`read_file\` on its \`SKILL.md\` FIRST before searching the workspace or answering.\nFor ANY MultiAI-related question (models, providers, config, scripts, paths, reasoning settings), read \`multiai-management\`'s \`SKILL.md\` FIRST.\n${lines}\n</available_skills>`;
 }
 
 let isSelectingSkill = false;
@@ -358,25 +383,6 @@ let isSelectingSkill = false;
  */
 export function chooseSkill(skill) {
     if (!skill) return;
-
-    if (skill.source === "command") {
-        isSelectingSkill = true;
-        closeSkillsMenu();
-        const input = document.getElementById("input");
-        if (input) {
-            const val = input.value || "";
-            input.value = val.replace(/(?:^|\s)\/[a-zA-Z0-9_-]*$/, `$1${skill.name} `);
-            input.focus();
-            if (typeof input.setSelectionRange === "function") {
-                input.setSelectionRange(input.value.length, input.value.length);
-            }
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        setTimeout(() => {
-            isSelectingSkill = false;
-        }, 120);
-        return;
-    }
 
     isSelectingSkill = true;
     closeSkillsMenu();

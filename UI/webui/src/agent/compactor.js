@@ -260,7 +260,7 @@ export function compileWorkingMessages(session) {
     const systemMsg = msgs[0] || { role: "system", content: "" };
     const briefingMsg = {
         role: "system",
-        content: `[CONVERSATION HISTORY COMPACTED BY MODEL]:\n\n${compaction.summary}\n\n[INSTRUCTION]: The above briefing encapsulates prior goals, discoveries, and actions. Seamlessly continue the conversation from this point.`
+        content: `<system-context type="compaction-summary">\n${compaction.summary}\n\nThe above briefing encapsulates prior goals, discoveries, and actions. Seamlessly continue the conversation from this point.\n</system-context>`
     };
 
     // Calculate safe start index ensuring we never begin on an orphan 'tool' role

@@ -34,11 +34,12 @@ function isPromissoryAnnouncement(text) {
     return promissoryStart && actionIntent;
 }
 
-const TITLE_SYSTEM_PROMPT = `\n\n[CONVERSATION TITLE GENERATION]:
+const TITLE_SYSTEM_PROMPT = `\n\n<conversation_title_generation>
 This is the first message of this conversation. You must generate a short, descriptive topic title for this chat (2 to 5 words, max 30 characters).
 Return your response with a JSON object at the start:
 {"chatname": "Short Topic Title"}
-followed immediately by your normal response.`;
+followed immediately by your normal response.
+</conversation_title_generation>`;
 
 /**
  * Orchestrates multi-turn AI reasoning, streaming, tool executions, and state updates.
@@ -48,7 +49,7 @@ followed immediately by your normal response.`;
  * @param {string} chatId
  * @param {Array<Object>} [images]
  */
-export async function runAgent(userText, currentAIMessage, chatId, images = [], badgeInfo = null) {
+export async function runAgent(userText, currentAIMessage, chatId, images = [], badgeInfo = null, extraOptions = {}) {
     const genState = state.activeGenerations[chatId];
     if (!genState || genState.abortRequested) {
         finalizeStopped(currentAIMessage, Date.now(), false);
@@ -96,6 +97,17 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
 
     // Capture user IDE/Workspace runtime context (editor cursor position & terminal buffer)
     const runtimeContextDirectives = [];
+    if (Array.isArray(extraOptions?.activatedSkills) && extraOptions.activatedSkills.length > 0) {
+        const skillLines = extraOptions.activatedSkills.map(s => {
+            const p = s.filePath || `~/.agents/skills/${s.id}/SKILL.md`;
+            return `<skill name="${s.name || s.id}" path="${p}" />`;
+        }).join("\n");
+        runtimeContextDirectives.push({
+            scope: "activated_skills",
+            priority: "critical",
+            instruction: `<activated_skills>\nThe user explicitly invoked the following skill(s) for this turn:\n${skillLines}\nYou MUST call \`read_file\` on the activated SKILL.md path(s) FIRST before answering.\n</activated_skills>`
+        });
+    }
     try {
         const editorCtx = rightPanel?.getEditorContext ? rightPanel.getEditorContext() : null;
         if (editorCtx && editorCtx.filePath) {
@@ -112,7 +124,7 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
             runtimeContextDirectives.push({
                 scope: "user_editor_context",
                 priority: "medium",
-                instruction: `[USER ACTIVE EDITOR CONTEXT]:\n${details}\n(The user is focused on this location; maintain awareness if discussing or modifying this file).`
+                instruction: `<system-context type="active-editor">\n${details}\n(The user is focused on this location; maintain awareness if discussing or modifying this file).\n</system-context>`
             });
         }
     } catch (_) {}
@@ -123,7 +135,7 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
             runtimeContextDirectives.push({
                 scope: "user_terminal_context",
                 priority: "medium",
-                instruction: `[USER RECENT TERMINAL CONTEXT]:\nStatus: ${termCtx.isOpen ? "Terminal window is currently OPEN/VISIBLE" : "Background terminal session"}\nSession: ${termCtx.title || termCtx.sessionId}\nRecent Output Buffer:\n\`\`\`\n${termCtx.recentOutput.slice(-2500)}\n\`\`\`\n(This is the user's live terminal output; consider this when diagnosing errors, test results, or CLI status).`
+                instruction: `<system-context type="recent-terminal">\nStatus: ${termCtx.isOpen ? "Terminal window is currently OPEN/VISIBLE" : "Background terminal session"}\nSession: ${termCtx.title || termCtx.sessionId}\nRecent Output Buffer:\n\`\`\`\n${termCtx.recentOutput.slice(-2500)}\n\`\`\`\n(This is the user's live terminal output; consider this when diagnosing errors, test results, or CLI status).\n</system-context>`
             });
         }
     } catch (_) {}
@@ -507,7 +519,7 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
                     ephemeralServerDirective = {
                         scope: "task_progression",
                         priority: "high",
-                        instruction: `[Build Mode Engine]: Proceed with the next planned task: "${activeOrPendingTask.content}". Update your plan status with write_todos and execute the necessary tool actions.`
+                        instruction: `<system-context type="build-mode-task">Proceed with the next planned task: "${activeOrPendingTask.content}". Update your plan status with write_todos and execute the necessary tool actions.</system-context>`
                     };
                     continue;
                 }

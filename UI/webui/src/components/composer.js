@@ -17,10 +17,13 @@ import { chatbox, setStartPageMode } from "./chatbox.js";
 import { updateModelPickerDisplay } from "./model-picker.js";
 import { 
     getActiveSkills, 
+    getAllKnownSkills,
+    fetchSkills,
     clearActiveSkills, 
     parseOnTextSkills, 
     formatMessageWithSkillHighlights, 
-    buildSkillsSystemPrompt 
+    buildSkillsSystemPrompt,
+    buildAvailableSkillsIndexPrompt
 } from "./skills-menu.js";
 import {
     formatMessageWithInlineEntities,
@@ -168,7 +171,13 @@ export async function send() {
     }
 
     // Format message text with universal inline entity chips: [icon][text](background highlight)
-    const displayText = rawText || (allElements.length > 0 ? `[${allElements[0].name}]` : "");
+    const missingSkillChips = mergedSkills
+        .filter(s => s && s.id && !rawText.includes(`[${s.id}]`) && !rawText.includes(`[skill:${s.id}]`))
+        .map(s => `[skill:${s.id}]`);
+    const baseDisplayText = rawText || (allElements.length > 0 ? `[${allElements[0].name}]` : "");
+    const displayText = missingSkillChips.length > 0
+        ? `${missingSkillChips.join(" ")}${baseDisplayText ? " " + baseDisplayText : ""}`
+        : baseDisplayText;
     const formattedText = formatMessageWithInlineEntities(displayText, mergedSkills);
     const textHtml = formattedText ? `<div class="msg-bubble-text">${formattedText}</div>` : "";
 
@@ -204,14 +213,26 @@ export async function send() {
     const session = state.chatSessions[targetChatId];
     const baseSysPrompt = state.activeSystemPrompt || "";
 
-    // OPTION C: Inject instructed skills with full disk paths directly into the system prompt context
-    if (session && Array.isArray(session.messages) && session.messages[0]?.role === "system") {
-        if (mergedSkills.length > 0) {
-            const skillsSysText = buildSkillsSystemPrompt(mergedSkills);
-            session.messages[0].content = baseSysPrompt + skillsSysText;
-        } else {
-            session.messages[0].content = baseSysPrompt;
+    // Progressive disclosure: inject lightweight index of all skills + any explicitly activated skills
+    if (session && Array.isArray(session.messages)) {
+        if (session.messages[0]?.role !== "system") {
+            session.messages.unshift({ role: "system", content: baseSysPrompt });
         }
+        let knownSkills = getAllKnownSkills();
+        if (knownSkills.length === 0) {
+            try { knownSkills = await fetchSkills(); } catch (_) {}
+        }
+        const modelSelectEl = document.getElementById("modelSelect");
+        const activeModelOpt = modelSelectEl?.selectedOptions?.[0];
+        const activeModelId = session?.model || modelSelectEl?.value || "gemini-2.5-flash";
+        const activeModelName = (activeModelOpt && activeModelOpt.value === activeModelId && activeModelOpt.textContent)
+            ? activeModelOpt.textContent.trim()
+            : activeModelId;
+        const identityTag = `\n\n<identity>Name: Mei | Model: ${activeModelName} (${activeModelId})</identity>`;
+
+        const indexSysText = buildAvailableSkillsIndexPrompt(knownSkills, mergedSkills);
+        const activatedSysText = mergedSkills.length > 0 ? buildSkillsSystemPrompt(mergedSkills) : "";
+        session.messages[0].content = baseSysPrompt + identityTag + indexSysText + activatedSysText;
     }
 
     state.activeGenerations[targetChatId] = {
@@ -229,14 +250,6 @@ export async function send() {
     try {
         // Build multimodal payload or doc-augmented text
         let promptText = cleanPromptText(cleanText || rawText);
-
-        const isRenderCommand = /^\/render(?:\s+|$)/i.test((rawText || "").trim());
-        if (isRenderCommand) {
-            const userPrompt = (rawText || "").trim().replace(/^\/render\s*/i, "").trim();
-            const renderTask = userPrompt || "Design a modern, minimalist interface prototype with clean responsive layout and live preview";
-            const renderInstruction = `[RENDER COMMAND]: Create, style, and build the requested interface cleanly in HTML/CSS/JS with modern responsive layout.`;
-            promptText = userPrompt ? `${renderInstruction}\n\nUser Design Request: ${userPrompt}` : renderInstruction;
-        }
 
         if (docs.length > 0) {
             const docContexts = docs.map(d => {
@@ -291,7 +304,7 @@ ${d.outerHTML || ""}
             return;
         }
 
-        await runAgent(promptText, currentAIMessage, targetChatId, images);
+        await runAgent(promptText, currentAIMessage, targetChatId, images, null, { activatedSkills: mergedSkills });
     } catch (error) {
         const genState = state.activeGenerations[targetChatId];
         if (!genState?.abortRequested && error.message !== "Generation stopped by user") {

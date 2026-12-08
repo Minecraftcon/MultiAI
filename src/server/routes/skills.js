@@ -72,14 +72,21 @@ function scanSkillsDirectory(baseDir, source) {
  * Defaults to ~/.agents/skills and project .agents/skills.
  */
 function getAllSkills() {
+    const builtinDir = path.resolve(__dirname, "..", "..", "..", "skills");
     const globalDir = path.join(os.homedir(), ".agents", "skills");
     const workspaceDir = path.join(process.cwd(), ".agents", "skills");
 
+    const builtinSkills = scanSkillsDirectory(builtinDir, "builtin");
     const globalSkills = scanSkillsDirectory(globalDir, "global");
-    const workspaceSkills = scanSkillsDirectory(workspaceDir, "workspace");
+    const workspaceSkills = path.resolve(workspaceDir) !== path.resolve(builtinDir)
+        ? scanSkillsDirectory(workspaceDir, "workspace")
+        : [];
 
-    // Merge with workspace skills taking precedence on id collision
+    // Merge: builtin < global < workspace (workspace takes precedence on id collision)
     const map = new Map();
+    for (const s of builtinSkills) {
+        map.set(s.id, s);
+    }
     for (const s of globalSkills) {
         map.set(s.id, s);
     }
