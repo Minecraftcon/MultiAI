@@ -183,7 +183,12 @@ function saveManifest(workspaceRoot, manifest) {
 /**
  * Ensures a file's pre-edit state is tracked as a baseline before a modification.
  */
+function hashContent(text) {
+    return crypto.createHash("sha256").update(String(text || ""), "utf8").digest("hex");
+}
+
 function recordPreEditBaseline(workspaceRoot, relativePath, options = {}) {
+    if (options.actor && options.actor !== "model") return;
     ensureShadowRepo(workspaceRoot);
     const cleanRel = relativePath.replace(/\\/g, "/").replace(/^\.\//, "");
     const fullPath = path.resolve(workspaceRoot, cleanRel);
@@ -198,11 +203,16 @@ function recordPreEditBaseline(workspaceRoot, relativePath, options = {}) {
         return;
     }
 
+    const actor = options.actor || "model";
+    const chatId = options.chatId || "global";
+
     if (options.isNew || !fs.existsSync(fullPath)) {
         // File does not exist yet (will be created as new file)
         manifest.files[cleanRel] = {
             isNew: true,
             baselineExists: false,
+            actor,
+            chatId,
             recordedAt: Date.now()
         };
         saveManifest(workspaceRoot, manifest);
@@ -213,6 +223,8 @@ function recordPreEditBaseline(workspaceRoot, relativePath, options = {}) {
             manifest.files[cleanRel] = {
                 isNew: false,
                 baselineExists: true,
+                actor,
+                chatId,
                 recordedAt: Date.now()
             };
             saveManifest(workspaceRoot, manifest);
@@ -226,12 +238,24 @@ function recordPreEditBaseline(workspaceRoot, relativePath, options = {}) {
  * Records a file modification entry in the history log.
  */
 function recordPostEditCommit(workspaceRoot, relativePath, meta = {}) {
+    if (meta.actor && meta.actor !== "model") return false;
     ensureShadowRepo(workspaceRoot);
     const cleanRel = relativePath.replace(/\\/g, "/").replace(/^\.\//, "");
+    const fullPath = path.resolve(workspaceRoot, cleanRel);
 
     const chatId = meta.chatId || "global";
     const tool = meta.tool || "file_tool";
+    const actor = meta.actor || "model";
     const instruction = (meta.instruction || meta.description || "Modified by model").replace(/[\r\n]+/g, " ");
+
+    let modelHash = null;
+    try {
+        if (meta.content !== undefined) {
+            modelHash = hashContent(meta.content);
+        } else if (fs.existsSync(fullPath)) {
+            modelHash = hashContent(fs.readFileSync(fullPath, "utf8"));
+        }
+    } catch (_) {}
 
     const manifest = loadManifest(workspaceRoot);
     if (!manifest.files) manifest.files = {};
@@ -243,12 +267,16 @@ function recordPostEditCommit(workspaceRoot, relativePath, meta = {}) {
             manifest.files[cleanRel] = {
                 isNew: true,
                 baselineExists: false,
+                actor,
+                chatId,
                 recordedAt: Date.now()
             };
         } else {
             manifest.files[cleanRel] = {
                 isNew: false,
                 baselineExists: false,
+                actor,
+                chatId,
                 recordedAt: Date.now(),
                 modified: true
             };
@@ -260,12 +288,18 @@ function recordPostEditCommit(workspaceRoot, relativePath, meta = {}) {
         path: cleanRel,
         timestamp: Date.now(),
         chatId,
+        actor,
         tool,
+        modelHash,
         instruction
     };
 
     manifest.history.push(historyEntry);
     if (manifest.files[cleanRel]) {
+        manifest.files[cleanRel].actor = actor;
+        manifest.files[cleanRel].chatId = chatId;
+        if (modelHash) manifest.files[cleanRel].modelHash = modelHash;
+        manifest.files[cleanRel].updatedAt = Date.now();
         manifest.files[cleanRel].lastMeta = historyEntry;
     }
 
@@ -384,17 +418,27 @@ function computeDiffStats(textA, textB) {
 /**
  * Returns current unaccepted changes relative to the baseline.
  */
-function getUnacceptedChanges(workspaceRoot) {
+function getUnacceptedChanges(workspaceRoot, options = {}) {
     const storageDir = ensureShadowRepo(workspaceRoot);
     const manifest = loadManifest(workspaceRoot);
     const files = [];
     let totalAdditions = 0;
     let totalDeletions = 0;
     let manifestModified = false;
+    const filterChatId = options.chatId || "";
 
     const fileMap = manifest.files || {};
     for (const cleanRel of Object.keys(fileMap)) {
         const fileInfo = fileMap[cleanRel];
+        // Strictly track only model-attributed file entries
+        if (!fileInfo || fileInfo.actor !== "model") {
+            delete fileMap[cleanRel];
+            manifestModified = true;
+            continue;
+        }
+        if (filterChatId && fileInfo.chatId && fileInfo.chatId !== "global" && fileInfo.chatId !== filterChatId) {
+            continue;
+        }
         const fullPath = path.resolve(workspaceRoot, cleanRel);
         const baselinePath = path.join(storageDir, "baseline", cleanRel);
 

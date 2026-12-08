@@ -64,7 +64,7 @@ async function handleHistoryRoute(req, res) {
             let totalDeletions = 0;
 
             for (const ws of workspaces) {
-                const changes = shadowGit.getUnacceptedChanges(ws);
+                const changes = shadowGit.getUnacceptedChanges(ws, { chatId });
                 for (const f of changes.files) {
                     allFiles.push({
                         ...f,

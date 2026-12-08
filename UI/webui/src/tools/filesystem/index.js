@@ -103,7 +103,8 @@ export const writeFileTool = {
         const payload = {
             path: args.path,
             content: args.content,
-            chatId: state.currentChatId
+            chatId: state.currentChatId,
+            source: "model"
         };
         const result = await toolFetch("/api/file/write", { method: "POST", body: payload, genState });
         if (result && !result.error) {
@@ -184,7 +185,8 @@ export const replaceFileContentTool = {
                 replacement_chunks: chunks,
                 instruction: args.instruction || args.Instruction,
                 description: args.description || args.Description,
-                chatId: state.currentChatId
+                chatId: state.currentChatId,
+                source: "model"
             };
             const result = await toolFetch("/api/file/multi-replace", { method: "POST", body: payload, genState });
             if (result && !result.error) {
@@ -203,7 +205,8 @@ export const replaceFileContentTool = {
             allow_multiple: args.allow_multiple !== undefined ? args.allow_multiple : args.AllowMultiple,
             instruction: args.instruction || args.Instruction,
             description: args.description || args.Description,
-            chatId: state.currentChatId
+            chatId: state.currentChatId,
+            source: "model"
         };
         const result = await toolFetch("/api/file/replace", { method: "POST", body: payload, genState });
         if (result && !result.error) {
@@ -277,7 +280,8 @@ export const multiReplaceFileContentTool = {
             replacement_chunks: args.replacement_chunks || args.ReplacementChunks,
             instruction: args.instruction || args.Instruction,
             description: args.description || args.Description,
-            chatId: state.currentChatId
+            chatId: state.currentChatId,
+            source: "model"
         };
         const result = await toolFetch("/api/file/multi-replace", { method: "POST", body: payload, genState });
         if (result && !result.error) {

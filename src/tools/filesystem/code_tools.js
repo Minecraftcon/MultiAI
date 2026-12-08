@@ -713,9 +713,10 @@ async function handleReplaceFileContent(args, chatId, { resolveSafePath }) {
     }
 
     const finalContent = hasCRLF ? newContent.replace(/\n/g, "\r\n") : newContent;
-    const wsInfo = getWorkspaceForFile(targetPath, chatId);
+    const isModelEdit = String(args.source || "").toLowerCase() === "model";
+    const wsInfo = isModelEdit ? getWorkspaceForFile(targetPath, chatId) : null;
     if (wsInfo && wsInfo.relativePath) {
-        try { shadowGit.recordPreEditBaseline(wsInfo.workspaceRoot, wsInfo.relativePath, { chatId }); } catch (_) {}
+        try { shadowGit.recordPreEditBaseline(wsInfo.workspaceRoot, wsInfo.relativePath, { chatId, actor: "model" }); } catch (_) {}
     }
 
     await fs.promises.writeFile(targetPath, finalContent, "utf-8");
@@ -724,7 +725,9 @@ async function handleReplaceFileContent(args, chatId, { resolveSafePath }) {
         try {
             shadowGit.recordPostEditCommit(wsInfo.workspaceRoot, wsInfo.relativePath, {
                 chatId,
+                actor: "model",
                 tool: "replace_file_content",
+                content: finalContent,
                 instruction: args.instruction || args.description || "Replaced file content"
             });
         } catch (_) {}
@@ -915,9 +918,10 @@ async function handleMultiReplaceFileContent(args, chatId, { resolveSafePath }) 
     }
 
     const finalContent = hasCRLF ? currentContent.replace(/\n/g, "\r\n") : currentContent;
-    const wsInfo = getWorkspaceForFile(targetPath, chatId);
+    const isModelEdit = String(args.source || "").toLowerCase() === "model";
+    const wsInfo = isModelEdit ? getWorkspaceForFile(targetPath, chatId) : null;
     if (wsInfo && wsInfo.relativePath) {
-        try { shadowGit.recordPreEditBaseline(wsInfo.workspaceRoot, wsInfo.relativePath, { chatId }); } catch (_) {}
+        try { shadowGit.recordPreEditBaseline(wsInfo.workspaceRoot, wsInfo.relativePath, { chatId, actor: "model" }); } catch (_) {}
     }
 
     await fs.promises.writeFile(targetPath, finalContent, "utf-8");
@@ -926,7 +930,9 @@ async function handleMultiReplaceFileContent(args, chatId, { resolveSafePath }) 
         try {
             shadowGit.recordPostEditCommit(wsInfo.workspaceRoot, wsInfo.relativePath, {
                 chatId,
+                actor: "model",
                 tool: "multi_replace_file_content",
+                content: finalContent,
                 instruction: args.instruction || args.description || `Applied ${chunks.length} chunks`
             });
         } catch (_) {}
@@ -978,9 +984,10 @@ async function handleWriteFile(args, chatId, { resolveSafePath }) {
     }
 
     const contentStr = String(rawContent);
-    const wsInfo = getWorkspaceForFile(targetPath, chatId);
-    if (wsInfo && wsInfo.relativePath && isOverwrite) {
-        try { shadowGit.recordPreEditBaseline(wsInfo.workspaceRoot, wsInfo.relativePath, { chatId, isNew: !isOverwrite }); } catch (_) {}
+    const isModelEdit = String(args.source || "").toLowerCase() === "model";
+    const wsInfo = isModelEdit ? getWorkspaceForFile(targetPath, chatId) : null;
+    if (wsInfo && wsInfo.relativePath) {
+        try { shadowGit.recordPreEditBaseline(wsInfo.workspaceRoot, wsInfo.relativePath, { chatId, actor: "model", isNew: !isOverwrite }); } catch (_) {}
     }
 
     await fs.promises.writeFile(targetPath, contentStr, "utf-8");
@@ -989,7 +996,10 @@ async function handleWriteFile(args, chatId, { resolveSafePath }) {
         try {
             shadowGit.recordPostEditCommit(wsInfo.workspaceRoot, wsInfo.relativePath, {
                 chatId,
+                actor: "model",
                 tool: "write_file",
+                isNew: !isOverwrite,
+                content: contentStr,
                 instruction: isOverwrite ? "Overwrote file" : "Created new file"
             });
         } catch (_) {}

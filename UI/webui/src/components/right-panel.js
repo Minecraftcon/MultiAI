@@ -1249,7 +1249,8 @@ class RightPanelManager {
                 body: JSON.stringify({
                     path: filePath,
                     content: newContent,
-                    chatId
+                    chatId,
+                    source: "user"
                 })
             });
 
