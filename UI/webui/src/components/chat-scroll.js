@@ -9,6 +9,8 @@ let isProgrammaticScroll = false;
 let isUserDetached = false;
 let lastPullTime = 0;
 let scrollDebounceTimer = null;
+let lastScrollTop = 0;
+let isTouchActive = false;
 const SCROLL_THRESHOLD = 90; // Pixels from bottom before affordance appears
 
 /**
@@ -110,13 +112,14 @@ function pullTick(now) {
     const factor = 1 - Math.exp(-lambda * dt);
     let step = diff * factor;
 
-    // Minimum 0.75px progress per tick to avoid subpixel stalls
-    if (Math.abs(step) < 0.75) {
-        step = diff > 0 ? 0.75 : -0.75;
+    // Minimum 1px progress per tick to avoid integer scrollTop rounding stalls on mobile
+    if (Math.abs(step) < 1) {
+        step = diff > 0 ? 1 : -1;
     }
 
     isProgrammaticScroll = true;
     chat.scrollTop = current + step;
+    lastScrollTop = chat.scrollTop;
     isProgrammaticScroll = false;
 
     animRafId = requestAnimationFrame(pullTick);
@@ -248,21 +251,30 @@ export function initScrollToBottom() {
     // 2. Touch gestures: release when dragging down into history, re-engage on bottom
     let touchStartY = 0;
     chat.addEventListener("touchstart", (e) => {
+        isTouchActive = true;
         touchStartY = e.touches[0]?.clientY || 0;
     }, { passive: true });
 
     chat.addEventListener("touchmove", (e) => {
         const currentY = e.touches[0]?.clientY || 0;
         const deltaY = currentY - touchStartY;
-        if (deltaY > 8) {
+        if (deltaY > 12) {
             // Dragging downward = viewing earlier messages
             detachUserScroll();
-        } else if (deltaY < -8) {
+        } else if (deltaY < -12) {
             const dist = chat.scrollHeight - chat.scrollTop - chat.clientHeight;
             if (dist <= 30) {
                 reengageUserScroll();
             }
         }
+    }, { passive: true });
+
+    chat.addEventListener("touchend", () => {
+        isTouchActive = false;
+    }, { passive: true });
+
+    chat.addEventListener("touchcancel", () => {
+        isTouchActive = false;
     }, { passive: true });
 
     // 3. Pointer on scrollbar: immediately release
@@ -288,14 +300,19 @@ export function initScrollToBottom() {
 
     // 5. Scroll listener for drag / momentum
     chat.addEventListener("scroll", () => {
+        const curTop = chat.scrollTop;
+        const scrolledUp = curTop < lastScrollTop - 2;
+        lastScrollTop = curTop;
+
         if (isProgrammaticScroll) return;
 
-        const distanceFromBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight;
-        if (distanceFromBottom > SCROLL_THRESHOLD) {
+        const distanceFromBottom = chat.scrollHeight - curTop - chat.clientHeight;
+        // Only detach on genuine upward user scroll (prevents viewport resize / keyboard / stream growth from killing autoscroll)
+        if (scrolledUp && distanceFromBottom > SCROLL_THRESHOLD) {
             if (!isUserDetached) {
                 detachUserScroll();
             }
-        } else if (distanceFromBottom <= 25) {
+        } else if (distanceFromBottom <= 25 && !isTouchActive) {
             if (isUserDetached) {
                 reengageUserScroll();
             }
@@ -409,6 +426,11 @@ export function smoothScrollElementToBottom(el) {
         }, { passive: true });
         el.addEventListener("touchstart", () => {
             el._userPausedScroll = true;
+        }, { passive: true });
+        el.addEventListener("scroll", () => {
+            if (el.scrollHeight - el.scrollTop - el.clientHeight < 12) {
+                el._userPausedScroll = false;
+            }
         }, { passive: true });
     }
     if (el._userPausedScroll) return;

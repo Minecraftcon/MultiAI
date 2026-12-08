@@ -1669,45 +1669,9 @@ export function addThoughtTraceWithDetection(element, text) {
 }
 
 /**
- * Automatically wraps long reasoning thought blocks into collapsible containers.
+ * No-op: outer thought/activity containers handle collapsing directly without an inner expand button.
  */
-export function wrapHugeThoughts(root) {
-    if (!root) return;
-
-    // Check .activity-thought-item
-    root.querySelectorAll(".activity-thought-item").forEach(item => {
-        if (item.classList.contains("thought-collapsible") || item.querySelector(".thought-collapsed-body")) return;
-        const text = item.textContent || "";
-        if (text.length > 350 || text.split("\n").length > 5) {
-            item.classList.add("thought-collapsible");
-            item.innerHTML = `
-                <div class="thought-collapsed-body">
-                    ${item.innerHTML}
-                </div>
-                <button type="button" class="thought-expand-btn" aria-expanded="false">
-                    <span class="thought-expand-icon" aria-hidden="true">…</span> expand
-                </button>
-            `;
-        }
-    });
-
-    // Also check pre-search-content thought boxes
-    root.querySelectorAll(".thought-box .thought-content").forEach(contentEl => {
-        if (contentEl.classList.contains("thought-collapsible") || contentEl.querySelector(".thought-collapsed-body")) return;
-        const text = contentEl.textContent || "";
-        if (text.length > 400 || text.split("\n").length > 6) {
-            contentEl.classList.add("thought-collapsible");
-            contentEl.innerHTML = `
-                <div class="thought-collapsed-body">
-                    ${contentEl.innerHTML}
-                </div>
-                <button type="button" class="thought-expand-btn" aria-expanded="false">
-                    <span class="thought-expand-icon" aria-hidden="true">…</span> expand
-                </button>
-            `;
-        }
-    });
-}
+export function wrapHugeThoughts(_root) {}
 
 /**
  * Finalizes file edit badges in a container (transitions from active 'Editing' to 'Edited file' / 'Multi-edited file').

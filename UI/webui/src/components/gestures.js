@@ -19,8 +19,8 @@ let pendingX = 0;
 let rafId = null;
 let closeTimeout = null;
 
-const SLOP_H = 6;
-const SLOP_V = 10;
+const SLOP_H = 14;
+const SLOP_V = 8;
 
 function getElements() {
     return {
@@ -233,11 +233,10 @@ export function initGestures() {
         const width = getPanelWidth();
         const visualX = getCurrentVisualX();
 
-        // Edge / Left-zone constraint:
-        // When drawer is fully closed, initiate drawer swipe from a generous left zone
-        // (up to 45% of screen width, minimum 160px).
-        // This eliminates the restrictive 36px sliver and avoids Android OS gesture back conflicts.
-        const maxOpenStartX = Math.max(160, window.innerWidth * 0.45);
+        // Edge-zone constraint when drawer is closed:
+        // Only initiate swipe-to-open from the left edge (<= 48px) so vertical scrolling
+        // across the chat body is never intercepted by horizontal gesture tracking.
+        const maxOpenStartX = Math.min(48, window.innerWidth * 0.14);
         if (visualX <= 2 && !isPanelOpen && t.clientX > maxOpenStartX) {
             isTracking = false;
             return;
@@ -277,7 +276,7 @@ export function initGestures() {
         isTracking = true;
         isLocked = false;
         isHorizontal = false;
-    }, { passive: false });
+    }, { passive: true });
 
     window.addEventListener("touchmove", (e) => {
         if (!isTracking) return;
@@ -291,15 +290,15 @@ export function initGestures() {
 
         if (!isLocked) {
             // Priority 1: Detect vertical scroll intent
-            if (absY >= SLOP_V && absY > absX * 1.4) {
+            if (absY >= SLOP_V && absY >= absX) {
                 isLocked = true;
                 isHorizontal = false;
                 isTracking = false;
                 return;
             }
 
-            // Priority 2: Detect horizontal drawer intent
-            if (absX >= SLOP_H && absX > absY * 0.75) {
+            // Priority 2: Detect clear horizontal drawer intent
+            if (absX >= SLOP_H && absX > absY * 1.4) {
                 // If closed, must be pulling rightwards
                 if (initialVisualX <= 2 && dx <= 0) {
                     isTracking = false;
