@@ -882,8 +882,10 @@ export function onToolComplete(name, args, badgeEl, data, options = {}) {
                     // Already streamed live in real-time as the command ran
                     const cursor = resEl.querySelector(".terminal-stream-cursor");
                     if (cursor) cursor.remove();
-                    if (!resEl.innerHTML || !resEl.textContent.trim()) {
-                        resEl.innerHTML = parseTerminalAnsi(outText.trim() || "(Executed with no standard output)");
+                    if (!resEl.textContent.trim()) {
+                        const rawStreamed = (data.clean_stdout || data.stdout || "") +
+                            ((data.clean_stderr || data.stderr) ? "\n" + (data.clean_stderr || data.stderr) : "");
+                        resEl.innerHTML = parseTerminalAnsi(rawStreamed.trim() || "(Executed with no standard output)");
                     }
                 } else if (!options.isRehydration) {
                     streamTerminalOutput(resEl, outText);

@@ -70,8 +70,55 @@ async function streamTaskExecution(args, { badgeEl, genState } = {}) {
     let buffer = "";
     let accumulatedStdout = "";
     let accumulatedStderr = "";
+    let accumulatedCombined = "";
     let finalPayload = null;
     let currentTaskId = null;
+    let renderRaf = null;
+
+    const flushTerminalRender = () => {
+        renderRaf = null;
+        if (!textSpan) return;
+        const wasNearBottom = !pre || (pre.scrollHeight - pre.scrollTop - pre.clientHeight < 48);
+        textSpan.innerHTML = parseTerminalAnsi(accumulatedCombined);
+        if (pre && wasNearBottom) {
+            pre.scrollTop = pre.scrollHeight;
+        }
+    };
+
+    const scheduleTerminalRender = () => {
+        if (!textSpan || renderRaf) return;
+        renderRaf = requestAnimationFrame(flushTerminalRender);
+    };
+
+    const processSseEvent = (ev) => {
+        const trimmed = ev.trim();
+        if (!trimmed.startsWith("data:")) return;
+        const jsonStr = trimmed.slice(5).trim();
+        if (!jsonStr) return;
+
+        try {
+            const data = JSON.parse(jsonStr);
+            if (data.task_id) {
+                currentTaskId = data.task_id;
+            }
+            if (data.type === "chunk") {
+                if (data.stdout) {
+                    accumulatedStdout += data.stdout;
+                    accumulatedCombined += data.stdout;
+                }
+                if (data.stderr) {
+                    accumulatedStderr += data.stderr;
+                    if (accumulatedCombined && !accumulatedCombined.endsWith("\n")) {
+                        accumulatedCombined += "\n";
+                    }
+                    accumulatedCombined += data.stderr;
+                }
+                scheduleTerminalRender();
+            } else if (data.type === "done") {
+                finalPayload = data;
+            }
+        } catch (_) {}
+    };
 
     try {
         while (true) {
@@ -79,61 +126,46 @@ async function streamTaskExecution(args, { badgeEl, genState } = {}) {
             if (done) break;
 
             buffer += decoder.decode(value, { stream: true });
-            const events = buffer.split("\n\n");
+            const events = buffer.split(/\r?\n\r?\n/);
             buffer = events.pop() || "";
 
             for (const ev of events) {
-                const trimmed = ev.trim();
-                if (!trimmed.startsWith("data:")) continue;
-                const jsonStr = trimmed.slice(5).trim();
-                if (!jsonStr) continue;
-
-                try {
-                    const data = JSON.parse(jsonStr);
-                    if (data.task_id) {
-                        currentTaskId = data.task_id;
-                    }
-                    if (data.type === "chunk") {
-                        if (data.stdout) {
-                            accumulatedStdout += data.stdout;
-                        }
-                        if (data.stderr) {
-                            accumulatedStderr += data.stderr;
-                        }
-                        if (textSpan) {
-                            const raw = accumulatedStdout + (accumulatedStderr ? (accumulatedStdout ? "\n" : "") + accumulatedStderr : "");
-                            textSpan.innerHTML = parseTerminalAnsi(raw);
-                            if (pre) pre.scrollTop = pre.scrollHeight;
-                        }
-                    } else if (data.type === "done") {
-                        finalPayload = data;
-                    }
-                } catch (_) { }
+                processSseEvent(ev);
             }
         }
 
         if (buffer && buffer.trim()) {
-            const remainingEvents = buffer.split("\n\n");
+            const remainingEvents = buffer.split(/\r?\n\r?\n/);
             for (const ev of remainingEvents) {
-                const trimmed = ev.trim();
-                if (!trimmed.startsWith("data:")) continue;
-                const jsonStr = trimmed.slice(5).trim();
-                if (!jsonStr) continue;
-                try {
-                    const data = JSON.parse(jsonStr);
-                    if (data.task_id) currentTaskId = data.task_id;
-                    if (data.type === "chunk") {
-                        if (data.stdout) accumulatedStdout += data.stdout;
-                        if (data.stderr) accumulatedStderr += data.stderr;
-                    } else if (data.type === "done") {
-                        finalPayload = data;
-                    }
-                } catch (_) {}
+                processSseEvent(ev);
             }
         }
     } catch (streamErr) {
         if (genState?.abortRequested) throw streamErr;
         console.warn("Stream interrupted, using accumulated output:", streamErr);
+    }
+
+    if (renderRaf) {
+        cancelAnimationFrame(renderRaf);
+        renderRaf = null;
+    }
+
+    if (finalPayload) {
+        const finalCombined = (finalPayload.stdout || accumulatedStdout || "") +
+            ((finalPayload.stderr || accumulatedStderr)
+                ? ((finalPayload.stdout || accumulatedStdout) ? "\n" : "") + (finalPayload.stderr || accumulatedStderr)
+                : "");
+        if (finalCombined.length >= accumulatedCombined.length) {
+            accumulatedCombined = finalCombined;
+        }
+    }
+
+    if (textSpan) {
+        if (accumulatedCombined.trim()) {
+            flushTerminalRender();
+        } else if (finalPayload && !(finalPayload.running || finalPayload.status === "running")) {
+            textSpan.textContent = "(Executed with no standard output)";
+        }
     }
 
     const cursor = resEl?.querySelector(".terminal-stream-cursor");
