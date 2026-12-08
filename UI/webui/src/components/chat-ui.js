@@ -586,6 +586,16 @@ const activeStreamers = new WeakMap();
  */
 export function clearAIStream(element) {
     if (!element) return;
+    if (element._streamUpdateTimer) {
+        clearTimeout(element._streamUpdateTimer);
+        element._streamUpdateTimer = null;
+    }
+    element._pendingStreamArgs = null;
+    element._cachedThinkRaw = null;
+    element._cachedThinkHtml = undefined;
+    element._activeRoundThoughtEl = null;
+    element._lastRoundThought = null;
+
     const streamer = activeStreamers.get(element);
     if (streamer) {
         streamer.stop();

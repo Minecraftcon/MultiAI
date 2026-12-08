@@ -460,6 +460,7 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
                     thoughtContinuationRetries++;
                     logEvent("THOUGHT_CONTINUATION", { round, model: selectedModel, attempt: thoughtContinuationRetries });
                     addThoughtTrace(currentAIMessage, finalDisplay);
+                    clearAIStream(currentAIMessage);
                     ephemeralServerDirective = {
                         scope: "thought_continuation",
                         instruction: "Thought trace completed without tool execution. Proceed with the required action or state your final response."
@@ -475,6 +476,7 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
                     promissoryRetries++;
                     logEvent("PROMISSORY_CONTINUE", { round, model: selectedModel, text: finalDisplay });
                     addThoughtTrace(currentAIMessage, finalDisplay);
+                    clearAIStream(currentAIMessage);
                     ephemeralServerDirective = {
                         scope: "promissory_continuation",
                         priority: "high",
@@ -500,6 +502,7 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
                     logEvent("BUILD_TODO_CONTINUE", { round, model: selectedModel, task: activeOrPendingTask.content });
                     if (finalDisplay) {
                         addThoughtTrace(currentAIMessage, finalDisplay);
+                        clearAIStream(currentAIMessage);
                     }
                     ephemeralServerDirective = {
                         scope: "task_progression",
@@ -523,6 +526,7 @@ export async function runAgent(userText, currentAIMessage, chatId, images = [], 
                     logEvent("BUILD_VERIFICATION_GATE", { round, model: selectedModel });
                     if (finalDisplay) {
                         addThoughtTrace(currentAIMessage, finalDisplay);
+                        clearAIStream(currentAIMessage);
                     }
                     ephemeralServerDirective = {
                         scope: "verification_gate",

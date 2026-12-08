@@ -173,7 +173,7 @@
     align-items: flex-start;
 }
 
-.search-badge-item.has-multiline > div:last-child {
+.search-badge-item.has-multiline>div:last-child {
     padding-top: 8px;
 }
 
@@ -262,8 +262,6 @@
     max-height: calc(9 * 1.5em + 8px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
 }
 
 .activity-thought-item p {
@@ -316,7 +314,7 @@
 }
 
 .search-icon-circle i svg,
-.search-icon-circle > svg:not(.timer-ring-svg) {
+.search-icon-circle>svg:not(.timer-ring-svg) {
     width: 17px;
     height: 17px;
     display: block;
@@ -477,10 +475,12 @@
         transform: translateY(9px);
         filter: blur(1.5px);
     }
+
     50% {
         opacity: 0.85;
         filter: blur(0);
     }
+
     100% {
         opacity: 1;
         transform: translateY(0);
@@ -552,6 +552,7 @@
         opacity: 1;
         filter: blur(0);
     }
+
     100% {
         transform: translateY(-100%);
         opacity: 0;
@@ -565,6 +566,7 @@
         opacity: 0;
         filter: blur(0.8px);
     }
+
     100% {
         transform: translateY(0);
         opacity: 1;
@@ -609,11 +611,25 @@
     animation: rollupSlideUpFade 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.file-edit-step-item:nth-child(1) { animation-delay: 0.02s; }
-.file-edit-step-item:nth-child(2) { animation-delay: 0.05s; }
-.file-edit-step-item:nth-child(3) { animation-delay: 0.08s; }
-.file-edit-step-item:nth-child(4) { animation-delay: 0.11s; }
-.file-edit-step-item:nth-child(5) { animation-delay: 0.14s; }
+.file-edit-step-item:nth-child(1) {
+    animation-delay: 0.02s;
+}
+
+.file-edit-step-item:nth-child(2) {
+    animation-delay: 0.05s;
+}
+
+.file-edit-step-item:nth-child(3) {
+    animation-delay: 0.08s;
+}
+
+.file-edit-step-item:nth-child(4) {
+    animation-delay: 0.11s;
+}
+
+.file-edit-step-item:nth-child(5) {
+    animation-delay: 0.14s;
+}
 
 .file-edit-step-left {
     display: flex;
@@ -743,15 +759,15 @@
     color: var(--text-secondary);
     white-space: normal;
     word-break: break-word;
-    padding: 2px 6px 6px 0;
-    max-height: calc(9 * 1.5em + 8px);
+    padding: 6px 6px 8px 0;
+    max-height: calc(9 * 1.5em + 14px);
     overflow-y: auto;
     overscroll-behavior: contain;
     contain: content;
     will-change: scroll-position;
     -webkit-overflow-scrolling: touch;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10px, #000 calc(100% - 10px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 10px, #000 calc(100% - 10px), transparent 100%);
 }
 
 .thought-chunk {
@@ -890,7 +906,7 @@ body.legacy-reasoning .thought-content {
     color: var(--text-primary);
 }
 
-.message.ai details:not(.thought-box) > :not(summary) {
+.message.ai details:not(.thought-box)> :not(summary) {
     margin-top: 4px;
     margin-left: 7px;
     padding-left: 17px;
@@ -907,6 +923,7 @@ body.legacy-reasoning .thought-content {
     from {
         transform: rotate(-90deg);
     }
+
     to {
         transform: rotate(270deg);
     }
@@ -1406,7 +1423,9 @@ body.legacy-reasoning .thought-content {
 }
 
 @keyframes todoSpin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .todo-row.todo-done {
