@@ -147,6 +147,15 @@ class TaskManager {
 
         const env = {
             ...process.env,
+            ...(options.pty ? {} : {
+                CI: process.env.CI || "true",
+                DEBIAN_FRONTEND: "noninteractive",
+                GIT_TERMINAL_PROMPT: "0",
+                PIP_NO_INPUT: "1",
+                NPM_CONFIG_YES: "true",
+                PAGER: "cat",
+                GIT_PAGER: "cat"
+            }),
             ...(scratchDir ? { SCRATCH: scratchDir, SCRATCH_DIR: scratchDir } : {}),
             ...(artifactsDir ? { ARTIFACTS: artifactsDir, ARTIFACTS_DIR: artifactsDir } : {})
         };
@@ -1008,10 +1017,12 @@ const server = http.createServer(async (req, res) => {
             let timeoutSec = 0;
             if (body.background || body.is_daemon || body.isDaemon) {
                 timeoutSec = 0.5;
-            } else if (body.timer !== undefined) {
-                timeoutSec = parseFloat(body.timer) || 0;
-            } else if (body.timeout !== undefined) {
-                timeoutSec = parseFloat(body.timeout) || 0;
+            } else if (body.timer !== undefined && Number(body.timer) > 0) {
+                timeoutSec = parseFloat(body.timer);
+            } else if (body.timeout !== undefined && Number(body.timeout) > 0) {
+                timeoutSec = parseFloat(body.timeout);
+            } else {
+                timeoutSec = 10;
             }
 
             let ptyTimer = null;
@@ -1107,10 +1118,12 @@ const server = http.createServer(async (req, res) => {
         let timeoutSec = 0;
         if (body.background || body.is_daemon || body.isDaemon) {
             timeoutSec = 0.5;
-        } else if (body.timer !== undefined) {
-            timeoutSec = parseFloat(body.timer) || 0;
-        } else if (body.timeout !== undefined) {
-            timeoutSec = parseFloat(body.timeout) || 0;
+        } else if (body.timer !== undefined && Number(body.timer) > 0) {
+            timeoutSec = parseFloat(body.timer);
+        } else if (body.timeout !== undefined && Number(body.timeout) > 0) {
+            timeoutSec = parseFloat(body.timeout);
+        } else {
+            timeoutSec = 10;
         }
 
         let streamTimer = null;

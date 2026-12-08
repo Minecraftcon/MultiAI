@@ -26,7 +26,10 @@ async function streamTaskExecution(args, { badgeEl, genState } = {}) {
 
     const isBg = Boolean(args.background || args.is_daemon || args.isDaemon);
     const defaultTimer = isBg ? 1 : 10;
-    const timerVal = args.timer !== undefined ? Number(args.timer) : defaultTimer;
+    const parsedTimer = Number(args.timer);
+    const timerVal = (args.timer !== undefined && Number.isFinite(parsedTimer) && parsedTimer > 0)
+        ? parsedTimer
+        : defaultTimer;
 
     const payload = {
         command: cmd.trim(),
@@ -179,10 +182,11 @@ async function streamTaskExecution(args, { badgeEl, genState } = {}) {
         const shouldDetach = Boolean(args.detach || args.exit || args.Exit);
         const isRunning = Boolean(finalPayload.running || finalPayload.status === "running");
         if ((shouldDetach || isRunning) && finalPayload.task_id && genState?.chatId) {
+            const watchTime = Number(args.time || args.timeout || (isBg ? 3600 : 120));
             watchBackgroundTask({
                 chatId: genState.chatId,
                 taskId: finalPayload.task_id,
-                time: Number(args.time || args.timeout || (args.timer ? Math.max(Number(args.timer), 60) : 3600)),
+                time: Number.isFinite(watchTime) && watchTime > 0 ? watchTime : 120,
                 wakeOn: "exit",
                 reason: args.task_name || args.command,
                 statusMessage: args.status_message || args.message || args.messege || `Background task '${finalPayload.task_id}' is running. I will monitor it and notify you when finished.`
