@@ -20,6 +20,8 @@ import { renderCodeViewerCardHtml, renderCodeViewerRowsHtml, bindDiffViewerCards
  * @param {string} rawCmd
  * @returns {string}
  */
+const CHEVRON_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
+
 export function deriveCommandTag(rawCmd) {
     if (!rawCmd || typeof rawCmd !== "string") return "command";
     let cmd = rawCmd.trim();
@@ -543,7 +545,7 @@ export function addToolBadge(element, toolName, args) {
                 </button>
             </span>
             ` : ''}
-            ${isCommandTask ? '<span class="badge-expand-chevron" aria-hidden="true">▶</span>' : ''}
+            ${isCommandTask ? `<span class="badge-expand-chevron" aria-hidden="true">${CHEVRON_SVG}</span>` : ''}
         </div>
     `;
 
@@ -1437,7 +1439,7 @@ export function addCompactionBadge(element, { messagesCount = 0, tokensBefore = 
         <div class="compaction-badge-content">
             <span class="search-label">Checkpoint</span>
             <span class="search-query" data-full="${escapeHTML(compactDetail)}" data-compact="${escapeHTML(compactDetail)}">${escapeHTML(compactDetail)}</span>
-            <span class="badge-expand-chevron" aria-hidden="true">▶</span>
+            <span class="badge-expand-chevron" aria-hidden="true">${CHEVRON_SVG}</span>
         </div>
     `;
 
@@ -1756,8 +1758,8 @@ export function addWakeupBadge(element, { taskName, duration, isTimer, exitCode,
             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock" aria-hidden="true" style="opacity: 0.6;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </div>
         <div>
-            <span class="search-label" style="color: var(--text-tertiary, #94a3b8); font-size: 13px; font-weight: 400;">${escapeHTML(mainText)}</span>
-            ${hasOutput ? '<span class="badge-expand-chevron" aria-hidden="true">▶</span>' : ''}
+            <span class="search-label wakeup-label" style="color: var(--text-tertiary, #94a3b8); font-size: 13px; font-weight: 400;">${escapeHTML(mainText)}</span>
+            ${hasOutput ? `<span class="badge-expand-chevron" aria-hidden="true">${CHEVRON_SVG}</span>` : ''}
         </div>
     `;
 
@@ -1784,8 +1786,6 @@ export function addWakeupBadge(element, { taskName, duration, isTimer, exitCode,
             item.classList.toggle("open");
             const isOpen = item.classList.contains("open");
             item.setAttribute("aria-expanded", isOpen ? "true" : "false");
-            const chev = item.querySelector(".badge-expand-chevron");
-            if (chev) chev.textContent = isOpen ? "▼" : "▶";
             collapseDiv.style.display = isOpen ? "block" : "none";
         };
 
